@@ -1,0 +1,27 @@
+# Builds the Honeycomb levels (tools/hex-levels.js) on GitHub's machines, which
+# keep going for hours. Each difficulty builds its 6 groups side by side, then
+# commits them; the next difficulty starts from that commit. Every group
+# resumes from its levels-hex/<tier>-<group>.json, so a run that hits the time
+# limit just needs running again.
+name: Honeycomb levels
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  medium:
+    uses: ./.github/workflows/hex-tier.yml
+    with: { tier: Medium }
+  hard:
+    needs: medium
+    if: always()
+    uses: ./.github/workflows/hex-tier.yml
+    with: { tier: Hard }
+  insane:
+    needs: hard
+    if: always()
+    uses: ./.github/workflows/hex-tier.yml
+    with: { tier: Insane }

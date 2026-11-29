@@ -10,7 +10,7 @@ name: Web version (GitHub Pages)
 on:
   push:
     branches: [main]
-    paths-ignore: ['README.md', 'HANDOFF.md', 'tools/**', 'levels-bank/**', 'levels-daily/**', 'levels-pictures/**', 'levels-tricky/**', 'android/**', 'ios/**', 'store/**']
+    paths-ignore: ['README.md', 'HANDOFF.md', 'tools/**', 'levels-bank/**', 'levels-daily/**', 'levels-pictures/**', 'levels-tricky/**', 'levels-hex/**', 'android/**', 'ios/**', 'store/**']
   workflow_dispatch:
 
 permissions:
