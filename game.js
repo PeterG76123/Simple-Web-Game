@@ -9,6 +9,25 @@
   const REAL_TIERS = TIERS.length;
   const DAILY = REAL_TIERS;
   TIERS.push({ name: 'Daily', groups: [{ name: 'Daily', levels: [], solutions: [], ratings: [] }] });
+  // Honeycomb (hexagon boards, levels-hex-data.js): its own difficulties after
+  // Daily, with their own progress. The menu shows either the Reef difficulties
+  // or the Honeycomb ones.
+  const HEX_BASE = TIERS.length;
+  ((window.ArrowHexLevelData && window.ArrowHexLevelData.tiers) || []).forEach((t) => TIERS.push(t));
+  const HEX_TIERS = TIERS.length - HEX_BASE;
+  const isHexTier = (t) => t >= HEX_BASE && t < HEX_BASE + HEX_TIERS;
+  const isPlayTier = (t) => t < REAL_TIERS || isHexTier(t); // a real difficulty, not Daily
+  const firstTierOf = (t) => (isHexTier(t) ? HEX_BASE : 0);
+  const lastTierOf = (t) => (isHexTier(t) ? HEX_BASE + HEX_TIERS - 1 : REAL_TIERS - 1);
+  // While it's being built, Honeycomb shows only for testers (a link with ?honeycomb).
+  const HEX_TEST_KEY = 'eel-honeycomb-test';
+  try { if (/[?&]honeycomb\b/.test(location.search)) localStorage.setItem(HEX_TEST_KEY, '1'); } catch (e) { /* ignore */ }
+  const honeycombOn = () => {
+    if (!HEX_TIERS) return false;
+    if (window.ArrowConfig && window.ArrowConfig.get('honeycomb') === true) return true;
+    try { return localStorage.getItem(HEX_TEST_KEY) === '1'; } catch (e) { return false; }
+  };
+  const { setShape, unitPos, boardExtent, cellAtUnit } = window.ArrowRules;
   let daily = null; // { day, difficulty, name, reward, ... } while a daily puzzle is open
   let tierBeforeDaily = 0;
   const STORAGE_KEY = 'arrow-escape-progress-v2';
@@ -194,7 +213,7 @@
     return grp ? grp.levels.filter((_, i) => progress.completed.includes(`${t}-${g}-${i}`)).length : 0;
   };
   const groupDone = (t, g) => { const grp = TIERS[t] && TIERS[t].groups[g]; return !!grp && doneIn(t, g) >= grp.levels.length; };
-  const groupOpen = (t, g) => unlockAll() || ((g === 0 || groupDone(t, g - 1)) && (t === 0 || groupDone(t - 1, g)));
+  const groupOpen = (t, g) => unlockAll() || ((g === 0 || groupDone(t, g - 1)) && (t === firstTierOf(t) || groupDone(t - 1, g)));
   const isGroupUnlocked = (g) => groupOpen(tier, g);
   const isUnlocked = (g, i) => isGroupUnlocked(g) && (unlockAll() || i === 0 || isCompleted(g, i - 1));
   /** Why a group is still locked, for the menu. */
@@ -286,8 +305,9 @@
     level.lines.forEach((a, i) => a.cells.forEach(([x, y]) => owner.set(x * 1000 + y, i)));
     const near = Array.from({ length: n }, () => new Set());
     level.lines.forEach((a, i) => a.cells.forEach(([x, y]) => {
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const j = owner.get((x + dx) * 1000 + y + dy);
+      for (let d = 0; d < window.ArrowRules.dirCount(); d++) {
+        const [nx, ny] = window.ArrowRules.step(x, y, d);
+        const j = owner.get(nx * 1000 + ny);
         if (j !== undefined && j !== i) near[i].add(j);
       }
     }));
@@ -344,6 +364,8 @@
   /** Opens a level, carrying on where you left it unless `fresh` is set. */
   function startLevel(group, index, { fresh = false } = {}) {
     wake(1000);
+    // Square (Reef) or hexagon (Honeycomb) board: the rules follow the level's shape.
+    setShape(levelAt(group, index).shape || 'square');
     syncPearls(); // (finishes any pearls still pouring from the last level)
     // Remember where the player is, so the menu opens here next time.
     if (tier !== DAILY) {
@@ -372,7 +394,7 @@
     // gets a colour no other eel on the board uses.
     const twins = level.twins || [];
     // A colour theme of its own for the level, around its group's colour.
-    const theme = tier < REAL_TIERS && !level.colors ? levelTheme(level, tier, group, index) : null;
+    const theme = isPlayTier(tier) && !level.colors ? levelTheme(level, tier, group, index) : null;
     // (Twin eels keep their own pair colours, so pairs still stand out.)
     const twinned = new Set(twins.flat());
     if (theme) lines.forEach((l, i) => { if (!twinned.has(i)) l.ownColor = theme[i]; });
@@ -695,9 +717,9 @@
       const moves = state.history.length;
       state.hint = { id: -1, turn: turn.k, start: performance.now(), moves };
       canvas.dataset.hintTurn = String(turn.k);
-      const { cell, margin } = layout(boardSize());
+      const L = layout(boardSize());
       const [mx, my] = state.mirrors[turn.k];
-      focusHint(margin + (mx + 0.5) * cell, margin + (my + 0.5) * cell);
+      focusHint(...cellPos(mx, my, L));
       setHintText(`Tap the flashing reflector to turn it${turn.taps > 1 ? ` (${turn.taps} taps)` : ''}.`);
       return;
     }
@@ -706,9 +728,9 @@
       state.hint = { id: free.id, to: -1, start: performance.now(), moves };
       canvas.dataset.hintLine = String(free.id);
       canvas.dataset.hintTo = '-1';
-      const { cell, margin } = layout(boardSize());
+      const L = layout(boardSize());
       const [hx, hy] = free.track[free.rest + free.len - 1];
-      focusHint(margin + (hx + 0.5) * cell, margin + (hy + 0.5) * cell);
+      focusHint(...cellPos(hx, hy, L));
       setHintText('Slide the flashing eel all the way out.');
       return;
     }
@@ -758,9 +780,9 @@
       state.hint = { id: -1, turn: move.turn, start: performance.now(), moves };
       canvas.dataset.hintTurn = String(move.turn);
       {
-        const { cell, margin } = layout(boardSize());
+        const L = layout(boardSize());
         const [mx, my] = state.mirrors[move.turn];
-        focusHint(margin + (mx + 0.5) * cell, margin + (my + 0.5) * cell);
+        focusHint(...cellPos(mx, my, L));
       }
       setHintText(`Tap the flashing reflector to turn it.${result.par > 1 ? ` You can finish in ${result.par} moves.` : ''}`);
       return;
@@ -772,14 +794,15 @@
     } else {
       const d = move.to - line.rest;
       const k = Math.abs(d);
-      text = `Slide the flashing eel ${d > 0 ? 'forward' : 'back'} ${k} ${k === 1 ? 'square' : 'squares'}, until its head reaches the ring.`;
+      const unit = window.ArrowRules.getShape() === 'hex' ? 'space' : 'square';
+      text = `Slide the flashing eel ${d > 0 ? 'forward' : 'back'} ${k} ${k === 1 ? unit : unit + 's'}, until its head reaches the ring.`;
     }
     text += result.par > 1 ? ` You can finish in ${result.par} moves.` : '';
     state.hint = { id: move.line, to: move.to, start: performance.now(), moves };
     {
-      const { cell, margin } = layout(boardSize());
+      const L = layout(boardSize());
       const [hx, hy] = line.track[line.rest + line.len - 1];
-      focusHint(margin + (hx + 0.5) * cell, margin + (hy + 0.5) * cell);
+      focusHint(...cellPos(hx, hy, L));
     }
     canvas.dataset.hintLine = String(move.line);
     canvas.dataset.hintTo = String(move.to);
@@ -981,9 +1004,9 @@
       return;
     }
     if (state.finished || drag || pinch) return;
-    const { px, py, cell, margin } = boardPoint(evt);
-    const x = Math.floor((px - margin) / cell);
-    const y = Math.floor((py - margin) / cell);
+    const { px, py } = boardPoint(evt);
+    const L = layout(canvas.getBoundingClientRect().width);
+    const [x, y] = cellAtUnit(state.n, (px - L.margin - L.ox) / L.cell, (py - L.margin - L.oy) / L.cell) || [-1, -1];
     const line = lineAt(x, y);
     if (!line) {
       const k = state.rotatable ? state.mirrors.findIndex(([mx, my]) => mx === x && my === y) : -1;
@@ -1017,7 +1040,7 @@
     }
     drag = {
       line, pointerId: evt.pointerId, startX: px, startY: py, lastX: px, lastY: py,
-      cell, reach: r, back, time: performance.now(), moved: 0, wanted: line.rest,
+      cell: L.cell, reach: r, back, time: performance.now(), moved: 0, wanted: line.rest,
       clientX: evt.clientX, clientY: evt.clientY,
       // Zoomed in on an eel that can't move either way: a tap still bumps it,
       // but moving the finger pans the board instead (boards are packed, so
@@ -1068,9 +1091,8 @@
     const head = line.offset + line.len - 1;
     const fwd = Math.min(line.track.length - 2, Math.floor(head + 1e-6));
     const bwd = Math.max(1, Math.ceil(head - 1e-6));
-    const step = (i) => [line.track[i + 1][0] - line.track[i][0], line.track[i + 1][1] - line.track[i][1]];
-    const [fx, fy] = step(fwd);
-    const [bx, by] = step(bwd - 1);
+    const [fx, fy] = stepVec(line.track, fwd);
+    const [bx, by] = stepVec(line.track, bwd - 1);
     const ahead = (mx * fx + my * fy) / drag.cell; // along the way forward
     const behind = (mx * bx + my * by) / drag.cell; // along the way it came
     const pushed = ahead > 0 ? ahead : behind < 0 ? behind : 0;
@@ -1391,7 +1413,7 @@
       const next = state.group + 1;
       const nextTier = tier + 1;
       const wasOpen = next < groupsNow().length && isGroupUnlocked(next);
-      const harderWasOpen = nextTier < REAL_TIERS && groupOpen(nextTier, state.group);
+      const harderWasOpen = nextTier <= lastTierOf(tier) && groupOpen(nextTier, state.group);
       const firstClear = !isCompleted(state.group, state.index);
       if (firstClear) {
         progress.completed.push(`${tier}-${state.group}-${state.index}`);
@@ -1399,7 +1421,7 @@
       }
       // Finishing a group can open the next group, and the same group one difficulty up.
       state.unlockedGroup = next < groupsNow().length && !wasOpen && isGroupUnlocked(next) ? next : -1;
-      state.unlockedHarder = nextTier < REAL_TIERS && !harderWasOpen && groupOpen(nextTier, state.group);
+      state.unlockedHarder = nextTier <= lastTierOf(tier) && !harderWasOpen && groupOpen(nextTier, state.group);
       updateHud();
       // Count it (for ad timing and the starter offer); an ad may be due before the next level.
       state.adDue = window.ArrowWallet ? window.ArrowWallet.levelFinished() : false;
@@ -1422,8 +1444,23 @@
   function layout(size) {
     // A border of 0.3 squares, but never under 8px, so the board's rounded
     // corners never cut into the corner squares of the biggest boards.
-    const margin = Math.max((size / (state.n + 0.6)) * 0.3, 8);
-    return { cell: (size - 2 * margin) / state.n, margin };
+    // (Honeycomb boards are a little wider than tall: centred, with ox / oy.)
+    const [ew, eh] = boardExtent(state.n);
+    const span = Math.max(ew, eh);
+    const margin = Math.max((size / (span + 0.6)) * 0.3, 8);
+    const cell = (size - 2 * margin) / span;
+    return { cell, margin, ox: ((span - ew) * cell) / 2, oy: ((span - eh) * cell) / 2 };
+  }
+  /** Where cell (x, y)'s centre is on the board, in CSS pixels (before zoom), for a layout(). */
+  function cellPos(x, y, L) {
+    const [ux, uy] = unitPos(x, y);
+    return [L.margin + L.ox + ux * L.cell, L.margin + L.oy + uy * L.cell];
+  }
+  /** One cell's step along a track, as a unit vector on screen (track[i] -> track[i + 1]). */
+  function stepVec(track, i) {
+    const a = unitPos(track[i][0], track[i][1]);
+    const b = unitPos(track[i + 1][0], track[i + 1][1]);
+    return [b[0] - a[0], b[1] - a[1]];
   }
 
   function resizeCanvas() {
@@ -1530,22 +1567,46 @@
   function drawScene({ background: withBackground, lines: which, overlays }) {
     const dpr = boardDpr();
     const size = canvas.width / dpr;
-    const { cell, margin } = layout(size);
+    const L = layout(size);
+    const { cell, margin } = L;
     // Nothing to draw on (the board is hidden, e.g. behind the menu).
     if (cell <= 0) return;
-    const center = (v) => margin + (v + 0.5) * cell;
+    const P = (x, y) => cellPos(x, y, L);
+    const hexBoard = window.ArrowRules.getShape() === 'hex';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (withBackground) ctx.clearRect(0, 0, size, size);
     // Zoom and pan: everything below is drawn in board coordinates.
     ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.x, dpr * view.y);
 
     if (withBackground) {
+    // Honeycomb boards: faint hexagon outlines, so the six ways are easy to read.
+    if (hexBoard) {
+      const r = cell / Math.sqrt(3); // centre to corner
+      ctx.strokeStyle = colors.dot;
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = Math.max(0.6, cell * 0.03);
+      ctx.beginPath();
+      for (let y = 0; y < state.n; y++) {
+        for (let x = 0; x < state.n; x++) {
+          const [cx, cy] = P(x, y);
+          for (let k = 0; k <= 6; k++) {
+            const a = Math.PI / 6 + (k * Math.PI) / 3;
+            const px = cx + r * Math.cos(a);
+            const py = cy + r * Math.sin(a);
+            if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+        }
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     // Grid points: tiny glints of plankton in the water.
     ctx.fillStyle = colors.dot;
     for (let y = 0; y < state.n; y++) {
       for (let x = 0; x < state.n; x++) {
+        const [cx, cy] = P(x, y);
         ctx.beginPath();
-        ctx.arc(center(x), center(y), cell * 0.05, 0, Math.PI * 2);
+        ctx.arc(cx, cy, cell * 0.05, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1554,7 +1615,7 @@
     // its colour is covered or a line is inside it.
     if (state.gates.length) {
       const { any, covered } = gateState();
-      const box = (x, y, inset) => [margin + x * cell + cell * inset, margin + y * cell + cell * inset, cell * (1 - 2 * inset)];
+      const box = (x, y, inset) => { const [cx, cy] = P(x, y); return [cx - cell / 2 + cell * inset, cy - cell / 2 + cell * inset, cell * (1 - 2 * inset)]; };
       const roundRect = (x, y, w, r) => {
         ctx.beginPath();
         ctx.moveTo(x + r, y);
@@ -1567,8 +1628,7 @@
       // Plates: anemones, glowing brighter while something sits on them.
       for (const [px, py, c] of state.plates) {
         const on = covered.has(c);
-        const cx = center(px);
-        const cy = center(py);
+        const [cx, cy] = P(px, py);
         ctx.fillStyle = colors.gates[c];
         ctx.globalAlpha = on ? 0.45 : 0.18;
         ctx.beginPath();
@@ -1645,7 +1705,7 @@
       const flash = state.mirrorFlash[k] || 0;
       const hinted = state.hint && state.hint.turn === k;
       ctx.save();
-      ctx.translate(center(mx), center(my));
+      ctx.translate(...P(mx, my));
       if (hinted) {
         // Pulse behind a reflector the hint says to turn.
         const pulse = 0.5 + 0.5 * Math.sin((now - state.hint.start) / 1000 * 7);
@@ -1675,9 +1735,9 @@
       const at = (p) => {
         const i = Math.max(0, Math.min(l.track.length - 2, Math.floor(p)));
         const f = p - i;
-        const [x0, y0] = l.track[i];
-        const [x1, y1] = l.track[i + 1];
-        return [center(x0 + (x1 - x0) * f), center(y0 + (y1 - y0) * f)];
+        const [x0, y0] = P(l.track[i][0], l.track[i][1]);
+        const [x1, y1] = P(l.track[i + 1][0], l.track[i + 1][1]);
+        return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f];
       };
       const pts = [at(a)];
       for (let i = Math.floor(a) + 1; i < b; i++) pts.push(at(i));
@@ -1806,8 +1866,7 @@
       const [hx, hy] = pathOf(l, l.offset + l.len - 1, l.offset + l.len - 1)[0];
       // The head points the way it is travelling, which changes at reflectors.
       const hp = Math.max(1, Math.min(l.track.length - 1, Math.ceil(l.offset + l.len - 1 - 1e-6)));
-      const dx = l.track[hp][0] - l.track[hp - 1][0];
-      const dy = l.track[hp][1] - l.track[hp - 1][1];
+      const [dx, dy] = stepVec(l.track, hp - 1);
       // Eel head: a rounded arrowhead (it still shows which way the line
       // goes) with a glow and an eye.
       // On boards with small squares on screen (Insane, the biggest Hard ones),
@@ -2341,12 +2400,50 @@
 
   let menuGroup = 0;
 
+  // ---------- Reef or Honeycomb ----------
+  const boardMode = () => (isHexTier(tier) ? 'honeycomb' : 'reef');
+  /** The difficulties shown on the menu: Reef's, or Honeycomb's. */
+  const modeTiers = () => Array.from(boardMode() === 'honeycomb' ? { length: HEX_TIERS } : { length: REAL_TIERS }, (_, i) => (boardMode() === 'honeycomb' ? HEX_BASE : 0) + i);
+  const MODE_ICONS = {
+    reef: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="9" width="5.5" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+    honeycomb: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2 13.9 4.6v6.8L8 14.8 2.1 11.4V4.6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 5.3 10.4 6.7v2.7L8 10.8 5.6 9.4V6.7Z" fill="currentColor"/></svg>',
+  };
+  function renderModeSwitch() {
+    const box = $('modeSwitch');
+    if (!box) return;
+    box.hidden = !honeycombOn();
+    if (box.hidden) return;
+    box.innerHTML = '';
+    for (const [mode, label] of [['reef', 'Reef'], ['honeycomb', 'Honeycomb']]) {
+      const b = document.createElement('button');
+      b.className = 'mode-tab';
+      b.dataset.mode = mode;
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(boardMode() === mode));
+      b.innerHTML = `${MODE_ICONS[mode]}<span>${label}</span>`;
+      b.title = mode === 'reef' ? 'Square boards: eels go 4 ways' : 'Hexagon boards: eels go 6 ways';
+      b.addEventListener('click', () => {
+        if (boardMode() === mode) return;
+        // Back to the difficulty last used on that board, else its first.
+        progress.modeTier = { ...(progress.modeTier || {}), [boardMode()]: tier };
+        const back = (progress.modeTier || {})[mode];
+        tier = back !== undefined && (mode === 'honeycomb' ? isHexTier(back) : back < REAL_TIERS) ? back : (mode === 'honeycomb' ? HEX_BASE : 0);
+        menuGroup = (progress.lastGroup || {})[tier] || 0;
+        saveProgress();
+        renderMenu();
+      });
+      box.appendChild(b);
+    }
+  }
+
   function renderMenu() {
     // (In case a difficulty is missing a group.)
     menuGroup = Math.max(0, Math.min(menuGroup, groupsNow().length - 1));
+    renderModeSwitch();
     const tierTabs = $('tierTabs');
     tierTabs.innerHTML = '';
-    TIERS.slice(0, REAL_TIERS).forEach((t, ti) => {
+    modeTiers().forEach((ti) => {
+      const t = TIERS[ti];
       const b = document.createElement('button');
       b.className = 'tier-tab';
       b.id = `tierTab${ti}`;
@@ -2485,7 +2582,7 @@
   }
   window.ArrowGame = Object.assign(window.ArrowGame || {}, { playDaily });
 
-  if (progress.last && progress.last.tier < REAL_TIERS && TIERS[progress.last.tier]) { tier = progress.last.tier; menuGroup = progress.last.group; }
+  if (progress.last && isPlayTier(progress.last.tier) && TIERS[progress.last.tier] && (!isHexTier(progress.last.tier) || honeycombOn())) { tier = progress.last.tier; menuGroup = progress.last.group; }
   else { tier = 0; menuGroup = 0; }
   renderMenu();
   loop();

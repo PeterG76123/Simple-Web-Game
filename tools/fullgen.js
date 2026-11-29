@@ -14,7 +14,9 @@
  */
 'use strict';
 require('../rules.js');
-const { DIRS, inBounds, mirrorMap, buildLine, reach, tracePath } = globalThis.ArrowRules;
+const { DIRS, inBounds, mirrorMap, buildLine, reach, tracePath, step, dirBetween, dirCount } = globalThis.ArrowRules;
+// Directions on the current board shape (4 on squares, 6 on honeycomb: ArrowRules.setShape).
+const dirList = () => Array.from({ length: dirCount() }, (_, d) => d);
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -34,7 +36,7 @@ function shuffle(list, rng) {
   return list;
 }
 
-const adjacent = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
+const adjacent = (a, b) => dirBetween(a, b) >= 0;
 
 /**
  * Splits every free square into paths of adjacent squares.
@@ -87,8 +89,8 @@ function pathCover(n, blocked, rng, { minLen, maxLen }, seeds = []) {
       let done = false;
       for (const [e, eAtStart] of ends) {
         const options = [];
-        for (const [dx, dy] of DIRS) {
-          const c = [e[0] + dx, e[1] + dy];
+        for (const d of dirList()) {
+          const c = step(e[0], e[1], d);
           if (!inBounds(n, c[0], c[1])) continue;
           const q = owner[idx(c)];
           if (q < 0 || q === p || !paths[q]) continue;
@@ -124,8 +126,8 @@ function pathCover(n, blocked, rng, { minLen, maxLen }, seeds = []) {
       const ends = locked.has(s) ? [[S[S.length - 1], false]] : [[S[0], true], [S[S.length - 1], false]];
       let fixed = false;
       for (const [e, eAtStart] of shuffle(ends, rng)) {
-        for (const [dx, dy] of shuffle(DIRS.slice(), rng)) {
-          const c = [e[0] + dx, e[1] + dy];
+        for (const d of shuffle(dirList(), rng)) {
+          const c = step(e[0], e[1], d);
           if (!inBounds(n, c[0], c[1])) continue;
           const q = owner[idx(c)];
           if (q < 0 || q === s || !paths[q] || locked.has(q)) continue;
@@ -177,9 +179,7 @@ function pathCover(n, blocked, rng, { minLen, maxLen }, seeds = []) {
 
 /** Arrow on the first cell, pointing away from the second. */
 function toArrow(path, clear = []) {
-  const [hx, hy] = path[0];
-  const [nx, ny] = path[1];
-  const dir = DIRS.findIndex(([dx, dy]) => dx === hx - nx && dy === hy - ny);
+  const dir = dirBetween(path[1], path[0]);
   return { cells: path, dir, clear };
 }
 

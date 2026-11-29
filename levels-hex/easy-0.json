@@ -1,0 +1,227 @@
+[
+ {
+  "level": "*4|4|10DF,21AEDD,02CBA,31DCE|",
+  "par": 4,
+  "states": 1,
+  "rounds": 2,
+  "initialFree": 3,
+  "partial": 0,
+  "score": 8.98
+ },
+ {
+  "level": "*4|4|32AED,30EEE,03AAED,13BB|",
+  "par": 4,
+  "states": 1,
+  "rounds": 3,
+  "initialFree": 2,
+  "partial": 0,
+  "score": 11.98
+ },
+ {
+  "level": "*5|7|00BD,11AB,40CD,31DEA,02BDD,14AB,44AEDE|",
+  "par": 7,
+  "states": 1,
+  "rounds": 2,
+  "initialFree": 5,
+  "partial": 0,
+  "score": 9.69
+ },
+ {
+  "level": "*5|6|00BD,21ABCDEA,20DDE,22CD,04BAE,34BAE|",
+  "par": 6,
+  "states": 1,
+  "rounds": 3,
+  "initialFree": 3,
+  "partial": 0,
+  "score": 12.47
+ },
+ {
+  "level": "*5|7|01AE,20BBD,02BA,22ACD,14AED,24BA,44AFA|",
+  "par": 7,
+  "states": 1,
+  "rounds": 3,
+  "initialFree": 3,
+  "partial": 0,
+  "score": 13.09
+ },
+ {
+  "level": "*6|8|51FECEEA,20EDF,02CDBD,13AEA,42BD,15ABD,35AFEA,53DDB|",
+  "par": 8,
+  "states": 1,
+  "rounds": 3,
+  "initialFree": 5,
+  "partial": 0,
+  "score": 12.36
+ },
+ {
+  "level": "*6|6|00BCACAB,52AFDDFD,34AEFDD,05FAFAC,55FAED,45EEEA|",
+  "par": 6,
+  "states": 1,
+  "rounds": 3,
+  "initialFree": 3,
+  "partial": 0,
+  "score": 12.72
+ },
+ {
+  "level": "*6|8|02AFB,30EDD,50EDD,51ED,15EFA,23DEAAA,44FDCE,52DBDCE|",
+  "par": 8,
+  "states": 1,
+  "rounds": 4,
+  "initialFree": 3,
+  "partial": 0,
+  "score": 15.96
+ },
+ {
+  "level": "*7|8|10BB,00CD,12BF,23BAAAEDDF,66AEDEAAAE,52AACDCD,06AABFED,34BDDEAED|",
+  "par": 8,
+  "states": 1,
+  "rounds": 3,
+  "initialFree": 3,
+  "partial": 0,
+  "score": 14.21
+ },
+ {
+  "level": "*7|8|32AAEEEE,02ABB,33AABFBCDD,63DCDFDE,04AA,34FFDD,52DDBD,36AEDEEABA|",
+  "par": 8,
+  "states": 1,
+  "rounds": 4,
+  "initialFree": 4,
+  "partial": 0,
+  "score": 15.21
+ },
+ {
+  "level": "*7|8|21AEEE,13BAAAB,52ACAF,02AB,46AEABFEAA,65DEAAAE,34DCEEAAE,06AFAAB|",
+  "par": 8,
+  "states": 1,
+  "rounds": 4,
+  "initialFree": 4,
+  "partial": 0,
+  "score": 15.21
+ },
+ {
+  "level": "*7|9|11DD,21DD,20BCAC,42DCAAA,50BCDCDEA,02AFB,04BBC,65DEAEDFFFA,05DBACB|",
+  "par": 9,
+  "states": 1,
+  "rounds": 4,
+  "initialFree": 3,
+  "partial": 0,
+  "score": 16.83
+ },
+ {
+  "level": "*8|10|11DBD,42AFBBD,52DBACAAEA,00BDD,23AAFEC,24EEA,77EEAFAE,73DCDF,47AFEAFDDDFD,37AEDEEFA|",
+  "par": 10,
+  "states": 1,
+  "rounds": 4,
+  "initialFree": 5,
+  "partial": 0,
+  "score": 15.7
+ },
+ {
+  "level": "*8|10|00CABDBBD,30BBBDED,62AACD,04AAE,73DFECDBB,22DDBA,07FABBAA,56CEEAA,76ECB,52DCEDDDEAE|",
+  "par": 10,
+  "states": 1,
+  "rounds": 5,
+  "initialFree": 5,
+  "partial": 0,
+  "score": 17.7
+ },
+ {
+  "level": "*8|10|02AAE,70DBDC,30EDD,42AAE,03DCDBAFBF,33EAAED,60DDDBACD,77EAEFBBF,25ACABDD,57FDEEAEDE|",
+  "par": 10,
+  "states": 1,
+  "rounds": 5,
+  "initialFree": 5,
+  "partial": 0,
+  "score": 17.7
+ },
+ {
+  "level": "*8|11|00BDDBBCBAE,20DBA,41EABBB,71DCED,43BFBAE,05AEAB,77EAAEA,24DCDBA,25ABDBAC,06BD,66DFDEA|",
+  "par": 11,
+  "states": 1,
+  "rounds": 6,
+  "initialFree": 5,
+  "partial": 0,
+  "score": 20.12
+ },
+ {
+  "level": "*9|11|25AFAAAEE,60DEA,52BAABDBDE,06AFBFAFD,33ACBBD,76EABFABD,07AAAFAAEFE,55FDFDC,85DDBDEEAEF,08BBAAED,38ABDB|",
+  "par": 11,
+  "states": 1,
+  "rounds": 4,
+  "initialFree": 5,
+  "partial": 0,
+  "score": 16.37
+ },
+ {
+  "level": "*9|11|00BBBDCDDCD,72AAEDFECEEA,12BFED,62EED,83DEDDDEA,03DBA,81DDED,15ECECCE,34BABDCEDEA,87DEAEABAE,68EEFDEAE|",
+  "par": 11,
+  "states": 1,
+  "rounds": 5,
+  "initialFree": 5,
+  "partial": 0,
+  "score": 18.37
+ },
+ {
+  "level": "*9|11|12AACABCECB,61DFAE,64AABFFBC,05AEAFAAE,55EAAEDFFED,87FAEEAABD,34DEAA,06CACABA,76CE,08BBA,88EEEAAEECDFD|",
+  "par": 11,
+  "states": 1,
+  "rounds": 5,
+  "initialFree": 4,
+  "partial": 0,
+  "score": 19.195
+ },
+ {
+  "level": "*9|11|40DBABDDDF,04AAEABBAEEE,83EFD,24ABCE,85EAED,64DEAAAAABDBD,17AEABBCE,48BBAAEDFD,87DEAA,32EDDDDCD,18BABD|",
+  "par": 11,
+  "states": 1,
+  "rounds": 6,
+  "initialFree": 5,
+  "partial": 0,
+  "score": 20.37
+ },
+ {
+  "level": "*a|13|90EDF,14ABABFABDBAC,30ECDFD,44ACAFBBDCAB,82ABDCDDEA,79EFBAEAF,95DE,00BDDCDCDBABFBA,57AFA,26BBDEEEC,08CBACA,35BCDCCEFD,99EAAED|",
+  "par": 13,
+  "states": 1,
+  "rounds": 4,
+  "initialFree": 5,
+  "partial": 0,
+  "score": 17.46
+ },
+ {
+  "level": "*a|12|90EECEFD,31ABDDDBDD,82DEAEEC,00BCEDBDDBDD,81BDDBDDEAE,20BDCDFDCBDEDCA,64EDDBABD,78AFBCAA,09BAEFD,49AEDEAFACBB,89FDEEAA,99FA|",
+  "par": 12,
+  "states": 1,
+  "rounds": 5,
+  "initialFree": 6,
+  "partial": 0,
+  "score": 18.439999999999998
+ },
+ {
+  "level": "*a|11|83BFAFEDCA,04AFBAEAE,60DCECCAAFA,50DEAEECDDDD,96AEA,42CCDBDDFFA,57CBACCEEEFD,99FAEFEDFABAEA,32DDDDECDCA,33DDCDFDCD,37CDEA|",
+  "par": 11,
+  "states": 1,
+  "rounds": 5,
+  "initialFree": 4,
+  "partial": 0,
+  "score": 19.445
+ },
+ {
+  "level": "*a|14|82AAEEEE,24AAEEABFE,51DDEAFFBC,74AFAED,00CDCBD,04CDCB,63DDFA,46AEAEDEDBBD,91DCEDBDBD,97EFFECECECDEFB,19AEDF,56DEDDB,77CDEA,99FD|",
+  "par": 14,
+  "states": 1,
+  "rounds": 7,
+  "initialFree": 6,
+  "partial": 0,
+  "score": 23.18
+ },
+ {
+  "level": "*a|14|00BBBBBBBB,91FDEEE,02ABBB,13BACAA,62DDEAA,64ABAE,65ABCAAEA,25AEDEAEAAB,06BBCACCAFAE,75DBD,28FDCEFA,38DBBBFAFACCD,88ABFA,69ACBAC|",
+  "par": 14,
+  "states": 1,
+  "rounds": 6,
+  "initialFree": 5,
+  "partial": 0,
+  "score": 21.88
+ }
+]

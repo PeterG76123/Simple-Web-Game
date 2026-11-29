@@ -22,6 +22,12 @@
  *
  * Reflectors are given as [x, y, openA, openB], where the open sides are
  * directions (0 up, 1 right, 2 down, 3 left). Gates and plates are [x, y, colour].
+ *
+ * Honeycomb boards (setShape('hex')): an n x n rectangle of pointy-topped
+ * hexagons, odd rows shifted half a cell right, stored as [column, row]. Eels
+ * move in 6 directions (0 up-right, 1 right, 2 down-right, 3 down-left, 4 left,
+ * 5 up-left) and turn by 60 or 120 degrees. Everything that follows a track
+ * works the same; reflectors aren't used on honeycomb boards (yet).
  */
 (function (root) {
   'use strict';
@@ -29,19 +35,73 @@
   // Direction vectors: up, right, down, left.
   const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
+  // Honeycomb: the step to each of the 6 neighbours depends on the row (odd rows sit half a cell right).
+  const HEX_EVEN = [[0, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
+  const HEX_ODD = [[1, -1], [1, 0], [1, 1], [0, 1], [-1, 0], [0, -1]];
+  const ROOT3 = Math.sqrt(3);
+  let hex = false;
+  /** 'square' (the default) or 'hex': the board shape the functions below work on. */
+  function setShape(shape) { hex = shape === 'hex'; }
+  const getShape = () => (hex ? 'hex' : 'square');
+  const dirCount = (isHex = hex) => (isHex ? 6 : 4);
+  /** The cell next to (x, y) in direction d (on or off the board). */
+  function step(x, y, d, isHex = hex) {
+    const v = isHex ? ((y & 1) ? HEX_ODD : HEX_EVEN)[d] : DIRS[d];
+    return [x + v[0], y + v[1]];
+  }
+  /** The direction from cell a to the neighbouring cell b (-1 if not neighbours). */
+  function dirBetween(a, b, isHex = hex) {
+    for (let d = 0; d < dirCount(isHex); d++) {
+      const [x, y] = step(a[0], a[1], d, isHex);
+      if (x === b[0] && y === b[1]) return d;
+    }
+    return -1;
+  }
+  /**
+   * Where a cell's centre is, in cell widths from the board's top-left corner
+   * (neighbouring centres are always 1 apart), and the board's size in the same units.
+   */
+  function unitPos(x, y, isHex = hex) {
+    return isHex ? [x + 0.5 + (y & 1) * 0.5, y * ROOT3 / 2 + 1 / ROOT3] : [x + 0.5, y + 0.5];
+  }
+  function boardExtent(n, isHex = hex) {
+    return isHex ? [n + 0.5, (n - 1) * ROOT3 / 2 + 2 / ROOT3] : [n, n];
+  }
+  /** The cell under a point (in the same units as unitPos), or null if off the board. */
+  function cellAtUnit(n, ux, uy, isHex = hex) {
+    if (!isHex) {
+      const x = Math.floor(ux);
+      const y = Math.floor(uy);
+      return inBounds(n, x, y) ? [x, y] : null;
+    }
+    const row = Math.round((uy - 1 / ROOT3) / (ROOT3 / 2));
+    let best = null;
+    let bestD = Infinity;
+    for (let y = row - 1; y <= row + 1; y++) {
+      const col = Math.round(ux - 0.5 - (y & 1) * 0.5);
+      for (let x = col - 1; x <= col + 1; x++) {
+        const [cx, cy] = unitPos(x, y, true);
+        const dd = (cx - ux) ** 2 + (cy - uy) ** 2;
+        if (dd < bestD) { bestD = dd; best = [x, y]; }
+      }
+    }
+    // Inside the hexagon: within its inner circle, or nearer it than any other centre.
+    return best && inBounds(n, best[0], best[1]) && bestD <= 1 / 3 + 1e-9 ? best : null;
+  }
+
   function inBounds(n, x, y) {
     return x >= 0 && y >= 0 && x < n && y < n;
   }
 
   /** Cells from just in front of (x, y) to the edge, travelling in direction d. */
   function rayCells(n, x, y, d) {
+    // d: a direction number, or (square boards) a [dx, dy] vector.
+    const dir = typeof d === 'number' ? d : DIRS.findIndex(([dx, dy]) => dx === d[0] && dy === d[1]);
     const out = [];
-    let cx = x + d[0];
-    let cy = y + d[1];
+    let [cx, cy] = step(x, y, dir);
     while (inBounds(n, cx, cy)) {
       out.push([cx, cy]);
-      cx += d[0];
-      cy += d[1];
+      [cx, cy] = step(cx, cy, dir);
     }
     return out;
   }
@@ -63,11 +123,10 @@
     const cells = [];
     const seen = new Set();
     for (;;) {
-      const nx = x + DIRS[dir][0];
-      const ny = y + DIRS[dir][1];
+      const [nx, ny] = step(x, y, dir);
       if (!inBounds(n, nx, ny)) return { cells, escapes: true, dir };
       let next = dir;
-      const m = mirrors && mirrors.get(ny * n + nx);
+      const m = !hex && mirrors && mirrors.get(ny * n + nx);
       if (m) {
         const entry = (dir + 2) % 4; // the side it comes in through
         if (!m.includes(entry)) return { cells, escapes: false, dir };
@@ -97,9 +156,11 @@
     const ray = path.cells;
     const track = arrow.cells.slice().reverse().concat(ray);
     if (path.escapes) {
-      const [ex, ey] = ray.length ? ray[ray.length - 1] : [hx, hy];
-      const d = DIRS[path.dir];
-      for (let i = 1; i <= len + 2; i++) track.push([ex + d[0] * i, ey + d[1] * i]);
+      let [ex, ey] = ray.length ? ray[ray.length - 1] : [hx, hy];
+      for (let i = 1; i <= len + 2; i++) {
+        [ex, ey] = step(ex, ey, path.dir);
+        track.push([ex, ey]);
+      }
     }
     const solid = new Array(len).fill(true);
     for (const k of arrow.clear || []) solid[len - 1 - k] = false;
@@ -1113,17 +1174,23 @@
   // digit per line giving its colour, e.g. "000000.d83a33;0110".
 
   const STEP = 'URDL';
+  // Honeycomb steps: up-right, right, down-right, down-left, left, up-left.
+  // A honeycomb level's size starts with '*' (e.g. "*7|..."; not a letter: sizes are base 36).
+  const HEX_STEP = 'ABCDEF';
   const COORD = '0123456789abcdefghijklmnopqrstuvwxyzWXYZ';
   const enc1 = (v) => COORD[v];
   const dec1 = (ch) => COORD.indexOf(ch);
   const SHAPES = [[0, 3], [0, 1], [2, 3], [2, 1]];
 
-  function encodeLevel({ size, par, lines, mirrors = [], extras = {}, colors = null }) {
+  function encodeLevel({ size, par, lines, mirrors = [], extras = {}, colors = null, shape = 'square' }) {
+    const isHex = shape === 'hex';
+    const letters = isHex ? HEX_STEP : STEP;
     const enc = lines.map(({ cells, clear = [] }) => {
       let out = enc1(cells[0][0]) + enc1(cells[0][1]);
       for (let k = 1; k < cells.length; k++) {
-        const d = DIRS.findIndex(([dx, dy]) => dx === cells[k][0] - cells[k - 1][0] && dy === cells[k][1] - cells[k - 1][1]);
-        out += clear.includes(k) ? STEP[d].toLowerCase() : STEP[d];
+        const d = dirBetween(cells[k - 1], cells[k], isHex);
+        if (d < 0) throw new Error('Line cells are not neighbours');
+        out += clear.includes(k) ? letters[d].toLowerCase() : letters[d];
       }
       return out;
     });
@@ -1136,22 +1203,25 @@
     // T a b = lines a and b are twins (two base-36 digits each).
     for (const [a, b] of extras.twins || []) x += 'T' + a.toString(36).padStart(2, '0') + b.toString(36).padStart(2, '0');
     const c = colors ? `|${colors.palette.join('.')};${colors.lines.map((i) => i.toString(36)).join('')}` : '';
-    return `${size.toString(36)}|${par}|${enc.join(',')}|${m}` + (x || c ? `|${x}` : '') + c;
+    return `${isHex ? '*' : ''}${size.toString(36)}|${par}|${enc.join(',')}|${m}` + (x || c ? `|${x}` : '') + c;
   }
 
   function decodeLevel(text) {
-    const [size, par, lineText, mirrorText, extraText = '', colorText = ''] = text.split('|');
+    const [sizeText, par, lineText, mirrorText, extraText = '', colorText = ''] = text.split('|');
+    const isHex = sizeText[0] === '*';
+    const size = isHex ? sizeText.slice(1) : sizeText;
+    const letters = isHex ? HEX_STEP : STEP;
     const lines = lineText.split(',').map((t) => {
       const cells = [[dec1(t[0]), dec1(t[1])]];
       const clear = [];
       for (let k = 2; k < t.length; k++) {
         const ch = t[k];
-        const [dx, dy] = DIRS[STEP.indexOf(ch.toUpperCase())];
         const [px, py] = cells[cells.length - 1];
-        cells.push([px + dx, py + dy]);
+        cells.push(step(px, py, letters.indexOf(ch.toUpperCase()), isHex));
         if (ch !== ch.toUpperCase()) clear.push(cells.length - 1);
       }
-      const dir = DIRS.findIndex(([dx, dy]) => dx === cells[0][0] - cells[1][0] && dy === cells[0][1] - cells[1][1]);
+      // The head points on the way the body goes into it.
+      const dir = dirBetween(cells[1], cells[0], isHex);
       return { cells, dir, clear };
     });
     const mirrors = [];
@@ -1179,7 +1249,7 @@
       colors = { palette: pal.split('.').map((h) => `#${h}`), lines: [...per].map((ch) => parseInt(ch, 36)) };
       lines.forEach((l, i) => { l.color = colors.palette[colors.lines[i]]; });
     }
-    return { size: parseInt(size, 36), par: Number(par), lines, mirrors, rotatable: extraText.includes('R'), gates, plates, twins, colors };
+    return { shape: isHex ? 'hex' : 'square', size: parseInt(size, 36), par: Number(par), lines, mirrors, rotatable: extraText.includes('R'), gates, plates, twins, colors };
   }
 
   /**
@@ -1238,5 +1308,5 @@
     return { solvable: true, stages, path, par: path.length, partialMoves: stages.reduce((a, b) => a + b, 0) };
   }
 
-  root.ArrowRules = { twinMap, activeTwin, twinReach, moveTwins, solveTwins, encodeLevel, decodeLevel, findTurnWay, playPath, pathToText, pathFromText, makeWorld, anyMap, turnMirror, canTurn, solveWorld, DIRS, inBounds, rayCells, mirrorMap, tracePath, buildLine, solidMap, reach, reachBack, clearFree, solve, solveStaged, solvableWithWholeExits };
+  root.ArrowRules = { setShape, getShape, dirCount, step, dirBetween, unitPos, boardExtent, cellAtUnit, twinMap, activeTwin, twinReach, moveTwins, solveTwins, encodeLevel, decodeLevel, findTurnWay, playPath, pathToText, pathFromText, makeWorld, anyMap, turnMirror, canTurn, solveWorld, DIRS, inBounds, rayCells, mirrorMap, tracePath, buildLine, solidMap, reach, reachBack, clearFree, solve, solveStaged, solvableWithWholeExits };
 })(typeof window !== 'undefined' ? window : globalThis);
