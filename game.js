@@ -778,6 +778,8 @@
       return;
     }
     const move = result.path[0];
+    // Nothing left to do (the last eels are already swimming off): no hint.
+    if (!move) { state.hint = null; return; }
     if (move.turn !== undefined) {
       state.hint = { id: -1, turn: move.turn, start: performance.now(), moves };
       canvas.dataset.hintTurn = String(move.turn);
