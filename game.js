@@ -207,7 +207,9 @@
   // before it (same difficulty) is done, and once the same group is done on the
   // difficulty below (Medium after Easy, Hard after Medium).
   // (The testUnlockAll setting opens everything, for testing only.)
-  const unlockAll = () => !!(window.ArrowConfig && window.ArrowConfig.get('testUnlockAll') === true);
+  // (Testers with the Honeycomb test link also get an "Unlock all levels" switch in Settings.)
+  const unlockAll = () => !!(window.ArrowConfig && window.ArrowConfig.get('testUnlockAll') === true) ||
+    (honeycombOn() && !!(window.ArrowSettings && window.ArrowSettings.get('unlockAll')));
   const doneIn = (t, g) => {
     const grp = (TIERS[t] && TIERS[t].groups[g]);
     return grp ? grp.levels.filter((_, i) => progress.completed.includes(`${t}-${g}-${i}`)).length : 0;
@@ -2679,6 +2681,9 @@
     startLevel(0, 0, { fresh });
   }
   window.ArrowGame = Object.assign(window.ArrowGame || {}, { playDaily });
+  // Testers: the "Unlock all levels" switch shows, and redraws the menu when flipped.
+  if ($('unlockAllSetting')) $('unlockAllSetting').hidden = !honeycombOn();
+  if (window.ArrowSettings) window.ArrowSettings.onChange((name) => { if (name === 'unlockAll' && screens.menu.classList.contains('active')) renderMenu(); });
 
   if (progress.last && isPlayTier(progress.last.tier) && TIERS[progress.last.tier] && (!isHexTier(progress.last.tier) || honeycombOn())) { tier = progress.last.tier; menuGroup = progress.last.group; }
   else { tier = 0; menuGroup = 0; }
