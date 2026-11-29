@@ -148,5 +148,50 @@
   "solution": "0:x 1:x 2:x 3:x 9:x 12:x 18:x 21:x 35:x 36:x 8:x 10:x 28:x 24:x 25:x 30:x 34:x 23:x 14:6 20:x 14:0 4:x 7:x 6:x 22:x 26:x 27:x 32:x 33:x 17:x 31:x 13:x 29:x 11:x 14:11 5:x 14:x 16:x 19:x",
   "kind": "twins",
   "score": 74.7181155184104
+ },
+ {
+  "level": "*b|19|22EEAFBBCE,60BCA,53AAEEaeDF,a4afAE,44EFaBDBA,04CD,a0EddBCDEA,72DBDDFDCD,a5EedBDEEAA,03bdBCECDFDDBD,a6DBDE,78DDEAAE,49DFAEABAEEAba,0aBaaA,3aFd,a9DEAEDEaa||T0203T080f",
+  "lines": 16,
+  "partial": 5,
+  "rounds": 0,
+  "initialFree": 0,
+  "states": 4658,
+  "twins": 2,
+  "extra": 1,
+  "turns": 0,
+  "gates": 0,
+  "solution": "5:x 6:x 9:x 13:x 14:x 1:2 7:x 1:0 8:9 8:x 10:x 11:1 12:x 2:11 2:x 4:x 11:x 0:x 1:x",
+  "kind": "twinsclear",
+  "score": 76.94870692266268
+ },
+ {
+  "level": "*b|20|36BAEEAF,53DBAA,41BBBCBA,33FBCA,00BDBABBBBBBC,90BCDCE,21DDDEAFB,47AACCAFBAAED,94DDDBAAACD,29DFEDB,05DCDBAFAA,57DDCBFACABCDEA,a8AED,38FD,37CDDB,9aABD||G260G620G311G441P840P321T050fT0207",
+  "lines": 16,
+  "partial": 5,
+  "rounds": 0,
+  "initialFree": 0,
+  "states": 25337,
+  "twins": 2,
+  "extra": 4,
+  "turns": 0,
+  "gates": 4,
+  "solution": "4:x 6:x 10:x 0:x 14:x 13:x 1:1 2:5 1:x 2:0 9:7 2:x 7:x 9:x 5:4 5:x 8:x 11:x 12:x 3:x",
+  "kind": "twinsgates",
+  "score": 88.61352254878369
+ },
+ {
+  "level": "*c|25|72FB,49FABBA,11EAE,80EEEDFDFE,82AABB,22BBBA,94AEEEFD,b1DDFAED,04ACAFE,37AACBABBFE,64DFFDEAEDCCA,87AACBAEFBA,17AFEDBDD,58BDBAAA,2bAAFFDCDDEAAFDD,3bACBACBAEAABD,bbEAAEAAEDDCDEA|97515a512101|RT080fT0a0g",
+  "lines": 17,
+  "partial": 2,
+  "rounds": 7,
+  "initialFree": 5,
+  "states": 21742,
+  "twins": 2,
+  "extra": 5,
+  "turns": 7,
+  "gates": 0,
+  "solution": "7:x 14:x 9:x 12:x t1 t1 t1 t1 t2 t2 8:x 5:x 15:x 1:x 11:x 13:x 6:x 4:x 3:x 0:3 t2 2:x 10:14 0:x 10:x",
+  "kind": "twinsturn",
+  "score": 93.55239508519796
  }
 ]
