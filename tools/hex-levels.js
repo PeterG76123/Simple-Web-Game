@@ -28,6 +28,11 @@ const PLAN = require('./level-plan.js');
 const { features, rawScore } = require('./difficulty.js');
 
 const root = path.join(__dirname, '..');
+// The square game's Insane Kelp Shallows and Jellyfish Bay come from its picture
+// and tricky sets, so its plan has no slots there; Honeycomb gets big boards.
+const INSANE_SIZES = [31, 31, 32, 32, 33, 33, 34, 34, 34, 35, 35, 35, 36, 36, 36, 37, 37, 37, 38, 38, 38, 39, 39, 40, 40];
+const extraSlots = (tierName, g) => (tierName === 'Insane' && g === 0 ? INSANE_SIZES.map((n) => [n, 'solid', 0])
+  : tierName === 'Insane' && g === 1 ? INSANE_SIZES.map((n) => [n, 'clear', 0]) : null);
 const TIERS = ['Easy', 'Medium', 'Hard', 'Insane'];
 // Boards kept per slot to choose from, and tries to get them (bigger boards
 // take far longer to make and prove, so fewer).
@@ -97,7 +102,9 @@ function main() {
   for (const tierName of TIERS) {
     const plan = PLAN.tiers.find((t) => t.name === tierName);
     const groups = [];
-    plan.groups.forEach((grp, g) => {
+    plan.groups.forEach((planned, g) => {
+      const grp = planned.slots.length ? planned : { ...planned, slots: extraSlots(tierName, g) || [] };
+      if (!grp.slots.length) return;
       const file = path.join(root, 'levels-hex', `${tierName.toLowerCase()}-${g}.json`);
       const build = !writeOnly && (only < 0 || only === g) && (!onlyTier || onlyTier === tierName);
       const entries = build ? buildGroup(tierName, g, grp.slots, fresh)
