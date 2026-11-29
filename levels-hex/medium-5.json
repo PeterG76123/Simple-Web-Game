@@ -1,0 +1,17 @@
+[
+ {
+  "level": "*b|15|30ECDFDEAFB,a1DFA,46EAAFBAAAEE,a3DEAEDFAFFBBDC,41DFDDEED,15ABD,61DBDDBDD,a5DEAE,17FB,a7DEEFFACCB,aaAEDEFB,4aEAEDFDEAAEAFAA,5aAEFFDEA,53DDBDDCACACDDB||T040aT0708",
+  "lines": 14,
+  "partial": 2,
+  "rounds": 6,
+  "initialFree": 6,
+  "states": 719,
+  "twins": 2,
+  "extra": 1,
+  "turns": 0,
+  "gates": 0,
+  "solution": "1:x 3:x 6:x 9:x 12:x 13:x 2:2 4:7 4:x 11:x 7:x 2:x 5:x 8:x 0:x",
+  "kind": "twins",
+  "score": 46.16777964449451
+ }
+]
