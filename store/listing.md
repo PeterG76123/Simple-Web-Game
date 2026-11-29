@@ -70,6 +70,10 @@ Eel Escape is free to play, with optional ads and in-app purchases (remove ads, 
 
 ## Graphics
 
+- **Captioned screenshots (use these in both stores):** store/captioned/play (1080 x 1920, Google Play),
+  store/captioned/iphone-6.9 (1320 x 2868) and store/captioned/iphone-6.3 (1206 x 2622) for the App Store.
+  Made by `node tools/store-captions.js` from the plain ones below (captions are in that file).
+
 - App icon: store/icon-512.png (512 x 512)
 - Feature graphic: store/feature-graphic.png (1024 x 500)
 - Phone screenshots (1080 x 1920), in this order:

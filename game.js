@@ -1380,6 +1380,11 @@
       burstBubbles();
       sfx('win');
       setTimeout(showWinDialog, 650);
+      // Solved without a hint, and no ad coming: maybe ask for a rating (review.js).
+      if (window.ArrowReview && !state.adDue) {
+        const solved = { levels: progress.completed.length, hints: state.hintsUsed || 0 };
+        setTimeout(() => window.ArrowReview.happyMoment(solved), 1500);
+      }
     }
     if (!busy && !state.finished && state.lines.every((l) => l.mode === 'gone')) {
       state.finished = true;
@@ -1405,6 +1410,11 @@
       burstBubbles();
       sfx('win');
       setTimeout(showWinDialog, 650);
+      // Solved without a hint, and no ad coming: maybe ask for a rating (review.js).
+      if (window.ArrowReview && !state.adDue) {
+        const solved = { levels: progress.completed.length, hints: state.hintsUsed || 0 };
+        setTimeout(() => window.ArrowReview.happyMoment(solved), 1500);
+      }
     }
   }
 
