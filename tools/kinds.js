@@ -10,11 +10,11 @@
 'use strict';
 const { makeSolid, makeSeeThrough } = require('./fullgen.js');
 const { makeRotate, makeGates, makeCombo, makeTwins } = require('./makers.js');
-const { encodeLevel } = globalThis.ArrowRules;
+const { encodeLevel, getShape } = globalThis.ArrowRules;
 
 function entryFor(size, level) {
   return {
-    level: encodeLevel({ size, par: level.par, lines: level.arrows, mirrors: level.mirrors, extras: level.extras }),
+    level: encodeLevel({ shape: getShape(), size, par: level.par, lines: level.arrows, mirrors: level.mirrors, extras: level.extras }),
     lines: level.arrows.length,
     partial: level.partial || 0,
     rounds: level.rounds || 0,

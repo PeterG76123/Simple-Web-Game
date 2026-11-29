@@ -2,15 +2,19 @@
  * Builds the Honeycomb levels (hexagon boards: see rules.js) and writes
  * levels-hex-data.js for the game.
  *
- *   node tools/hex-levels.js            makes any missing levels, then writes the data file
- *   node tools/hex-levels.js --fresh    makes them all again
+ *   node tools/hex-levels.js                 makes any missing levels, then writes the data file
+ *   node tools/hex-levels.js --fresh         makes them all again
+ *   node tools/hex-levels.js --group 2       only (re)makes that group (0-5)
  *
- * Each slot below is [board size, kind]. For every slot it generates several
- * full boards (every cell covered, eels of 3+ cells), keeps those the solver
- * proves can be cleared (par = fewest moves), and picks the one whose
- * difficulty best fits the slot's place in the group. Each group is then
- * ordered from easiest to hardest with the square game's difficulty scale
- * (tools/difficulty.js), rated 1-10. Levels are kept in levels-hex/<tier>-<group>.json.
+ * Honeycomb follows the square game's plan (tools/level-plan.js): the same
+ * groups, and the same board size, kind of level and number of reflectors /
+ * gate colours / twin pairs in every slot, made by the same makers
+ * (tools/kinds.js) on hexagon boards. Every level is proven solvable by the
+ * makers' solver checks. To make it a real step up from the square game, each
+ * slot tries many boards and keeps one of the hardest (most tangled: longest
+ * chains of eels that must go first, fewest free at the start, most dead ends
+ * for the solver). Each group is then ordered easiest to hardest and rated 1-10
+ * with tools/difficulty.js. Levels are kept in levels-hex/<tier>-<group>.json.
  */
 'use strict';
 const fs = require('fs');
@@ -19,54 +23,59 @@ require('../rules.js');
 const R = globalThis.ArrowRules;
 R.setShape('hex');
 const { mulberry32 } = require('./fullgen.js');
-const { makeSolid } = require('./fullgen.js');
+const KINDS = require('./kinds.js');
+const PLAN = require('./level-plan.js');
 const { features, rawScore } = require('./difficulty.js');
 
 const root = path.join(__dirname, '..');
-const GROUP_NAMES = ['Solid lines', 'See-through lines', 'Reflectors', 'Turning reflectors', 'Gates and plates', 'Twin eels'];
-// What's built so far: Easy, Kelp Shallows (solid eels), 25 levels.
-const PLAN = {
-  Easy: [
-    [4, 'solid'], [4, 'solid'], [5, 'solid'], [5, 'solid'], [5, 'solid'], [6, 'solid'], [6, 'solid'], [6, 'solid'],
-    [7, 'solid'], [7, 'solid'], [7, 'solid'], [7, 'solid'], [8, 'solid'], [8, 'solid'], [8, 'solid'], [8, 'solid'],
-    [9, 'solid'], [9, 'solid'], [9, 'solid'], [9, 'solid'], [10, 'solid'], [10, 'solid'], [10, 'solid'], [10, 'solid'], [10, 'solid'],
-  ],
-};
-const CANDIDATES = 14; // boards tried per slot
+const TIERS = ['Easy']; // built so far
+const CANDIDATES = 12; // boards kept per slot to choose from
+const ATTEMPTS = 60; // tries to get them
+const PICK = 0.85; // which one: 0 = easiest of the candidates, 1 = hardest
 
-function makeLevel(n, rng) {
-  for (let t = 0; t < 40; t++) {
-    const b = makeSolid(n, rng, {});
-    if (!b) continue;
-    const res = R.solve(n, b.arrows, { maxStates: 200000 });
-    if (!res.solvable) continue;
-    const level = R.encodeLevel({ shape: 'hex', size: n, par: res.par || res.path.length, lines: b.arrows });
-    // Check it reads back the same.
-    const back = R.decodeLevel(level);
-    if (back.lines.length !== b.arrows.length) continue;
-    return { level, par: res.par || res.path.length, states: res.states, rounds: b.rounds, initialFree: b.initialFree, partial: 0 };
+function buildSlot(tierName, g, i, [n, kind, m]) {
+  const rng = mulberry32(7919 * (g + 1) + 131 * i + 17 * n + tierName.length * 1000);
+  const cands = [];
+  // Solid boards are quick to make: try many more, so the most tangled can be kept.
+  const want = kind === 'solid' ? 50 : CANDIDATES;
+  for (let a = 0; a < (kind === 'solid' ? 150 : ATTEMPTS) && cands.length < want; a++) {
+    let e = null;
+    try { e = KINDS[kind](n, rng, { mirrors: m }); } catch (err) { e = null; }
+    if (!e) continue;
+    // Solid boards: the makers don't run the solver, so prove it here.
+    if (kind === 'solid') {
+      const lv = R.decodeLevel(e.level);
+      const res = R.solve(n, lv.lines, { mirrors: lv.mirrors, maxStates: 200000 });
+      if (!res.solvable) continue;
+      e.states = res.states;
+    }
+    e.kind = kind;
+    e.score = rawScore(features(e));
+    cands.push(e);
   }
-  return null;
+  if (!cands.length) return null;
+  cands.sort((a, b) => a.score - b.score);
+  // The first few levels of a group stay gentle while the group's idea sinks in.
+  const pick = i < 3 ? 0.5 : kind === 'solid' ? 1 : PICK;
+  return cands[Math.min(cands.length - 1, Math.round(pick * (cands.length - 1)))];
 }
 
 function buildGroup(tierName, g, slots, fresh) {
   const file = path.join(root, 'levels-hex', `${tierName.toLowerCase()}-${g}.json`);
   const have = !fresh && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
   const out = [];
-  slots.forEach(([n], i) => {
-    if (have[i]) { out.push(have[i]); return; }
-    const rng = mulberry32(1000 * (g + 1) + 97 * i + 13 * n + tierName.length);
-    const cands = [];
-    for (let k = 0; k < CANDIDATES; k++) { const c = makeLevel(n, rng); if (c) cands.push(c); }
-    if (!cands.length) throw new Error(`No level for ${tierName} group ${g} slot ${i} (size ${n})`);
-    // Later slots in each size step take the trickier boards.
-    cands.forEach((c) => { c.score = rawScore(features(c)); });
-    cands.sort((a, b) => a.score - b.score);
-    const sameSize = slots.filter(([m]) => m === n).length;
-    const pos = slots.slice(0, i).filter(([m]) => m === n).length;
-    const pick = cands[Math.min(cands.length - 1, Math.round(((pos + 1) / (sameSize + 1)) * (cands.length - 1)))];
-    out.push(pick);
-    process.stdout.write(`${tierName} ${g}.${i} size ${n}: ${R.decodeLevel(pick.level).lines.length} eels, par ${pick.par}, rounds ${pick.rounds}\n`);
+  slots.forEach((slot, i) => {
+    if (have[i] && have[i].kind === slot[1]) { out.push(have[i]); return; }
+    const t0 = Date.now();
+    let e = buildSlot(tierName, g, i, slot);
+    // A slot that won't build on a hexagon board: try one size bigger, then smaller.
+    if (!e) e = buildSlot(tierName, g, i, [slot[0] + 1, slot[1], slot[2]]);
+    if (!e) e = buildSlot(tierName, g, i, [Math.max(4, slot[0] - 1), slot[1], slot[2]]);
+    if (!e) throw new Error(`No level for ${tierName} group ${g} slot ${i} (${slot.join(' ')})`);
+    out.push(e);
+    const lv = R.decodeLevel(e.level);
+    console.log(`${tierName} ${g}.${i} ${slot[1]} ${lv.size}: ${lv.lines.length} eels, par ${R.decodeLevel(e.level).par}, partial ${e.partial || 0}, rounds ${e.rounds}, ${Date.now() - t0} ms`);
+    fs.writeFileSync(file, JSON.stringify(out.concat(have.slice(out.length)), null, 1) + '\n');
   });
   fs.writeFileSync(file, JSON.stringify(out, null, 1) + '\n');
   return out;
@@ -74,15 +83,28 @@ function buildGroup(tierName, g, slots, fresh) {
 
 function main() {
   const fresh = process.argv.includes('--fresh');
+  const gi = process.argv.indexOf('--group');
+  const only = gi >= 0 ? Number(process.argv[gi + 1]) : -1;
   const tiers = [];
-  for (const [tierName, slots] of Object.entries(PLAN)) {
-    const entries = buildGroup(tierName, 0, slots, fresh);
-    // Easiest first; ratings 1-10 within the group.
-    const scored = entries.map((e) => ({ e, s: rawScore(features(e)) })).sort((a, b) => a.s - b.s);
-    const lo = scored[0].s;
-    const hi = scored[scored.length - 1].s;
-    const ratings = scored.map(({ s }) => Math.round((1 + 9 * (hi > lo ? (s - lo) / (hi - lo) : 0)) * 10) / 10);
-    tiers.push({ name: tierName, groups: [{ name: GROUP_NAMES[0], levels: scored.map(({ e }) => e.level), ratings }] });
+  for (const tierName of TIERS) {
+    const plan = PLAN.tiers.find((t) => t.name === tierName);
+    const groups = [];
+    plan.groups.forEach((grp, g) => {
+      const file = path.join(root, 'levels-hex', `${tierName.toLowerCase()}-${g}.json`);
+      const entries = only < 0 || only === g ? buildGroup(tierName, g, grp.slots, fresh)
+        : (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : []);
+      if (entries.length < grp.slots.length) return; // not built yet
+      const scored = entries.map((e) => ({ e, s: rawScore(features(e)) })).sort((a, b) => a.s - b.s);
+      const lo = scored[0].s;
+      const hi = scored[scored.length - 1].s;
+      groups.push({
+        name: grp.name,
+        levels: scored.map(({ e }) => e.level),
+        ratings: scored.map(({ s }) => Math.round((1 + 9 * (hi > lo ? (s - lo) / (hi - lo) : 0)) * 10) / 10),
+        solutions: scored.map(({ e }) => e.solution || null),
+      });
+    });
+    tiers.push({ name: tierName, groups });
   }
   const lines = [
     '// Generated by tools/hex-levels.js. Do not edit by hand.',
@@ -90,14 +112,14 @@ function main() {
     '(function (root) {',
     '  root.ArrowHexLevelData = {',
     '    tiers: [',
-    ...tiers.map((t) => `      { name: ${JSON.stringify(t.name)}, groups: [\n${t.groups.map((g) => `        { name: ${JSON.stringify(g.name)},\n          ratings: ${JSON.stringify(g.ratings)},\n          levels: [\n${g.levels.map((l) => `            ${JSON.stringify(l)},`).join('\n')}\n          ] },`).join('\n')}\n      ] },`),
+    ...tiers.map((t) => `      { name: ${JSON.stringify(t.name)}, groups: [\n${t.groups.map((g) => `        { name: ${JSON.stringify(g.name)},\n          ratings: ${JSON.stringify(g.ratings)},\n${g.solutions.some(Boolean) ? `          solutions: ${JSON.stringify(g.solutions)},\n` : ''}          levels: [\n${g.levels.map((l) => `            ${JSON.stringify(l)},`).join('\n')}\n          ] },`).join('\n')}\n      ] },`),
     '    ],',
     '  };',
     '})(typeof window !== \'undefined\' ? window : globalThis);',
     '',
   ];
   fs.writeFileSync(path.join(root, 'levels-hex-data.js'), lines.join('\n'));
-  console.log('Wrote levels-hex-data.js');
+  console.log(`Wrote levels-hex-data.js: ${tiers.map((t) => `${t.name} ${t.groups.map((g) => g.levels.length).join('/')}`).join(', ')}`);
 }
 
 main();

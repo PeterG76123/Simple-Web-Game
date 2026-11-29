@@ -6,7 +6,7 @@
  */
 'use strict';
 const { mulberry32, shuffle, pathCover, repair, makeSolid, makeSeeThrough, carve, unusedMirrors } = require('./fullgen.js');
-const { DIRS, inBounds, solve, solveWorld, solveTwins, turnMirror, tracePath, mirrorMap, buildLine, clearFree, playPath, pathToText } = globalThis.ArrowRules;
+const { DIRS, inBounds, step, dirCount, solve, solveWorld, solveTwins, turnMirror, tracePath, mirrorMap, buildLine, clearFree, playPath, pathToText } = globalThis.ArrowRules;
 
 /**
  * Rotating reflectors. Make a solvable board with every reflector set right,
@@ -98,9 +98,9 @@ function makeGates(n, rng, { mirrors: colours = 1, tries = 30, maxStates = 20000
   const taken = new Set(gateCells);
   for (const [gx, gy] of gates) {
     const options = [];
-    for (let side = 0; side < 4; side++) {
-      const h = [gx + DIRS[side][0], gy + DIRS[side][1]];
-      const k = [gx + 2 * DIRS[side][0], gy + 2 * DIRS[side][1]];
+    for (let side = 0; side < dirCount(); side++) {
+      const h = step(gx, gy, side);
+      const k = step(h[0], h[1], side);
       if (!inBounds(n, k[0], k[1]) || taken.has(h[1] * n + h[0]) || taken.has(k[1] * n + k[0])) continue;
       options.push([h, k]);
     }

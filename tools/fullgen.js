@@ -17,6 +17,11 @@ require('../rules.js');
 const { DIRS, inBounds, mirrorMap, buildLine, reach, tracePath, step, dirBetween, dirCount } = globalThis.ArrowRules;
 // Directions on the current board shape (4 on squares, 6 on honeycomb: ArrowRules.setShape).
 const dirList = () => Array.from({ length: dirCount() }, (_, d) => d);
+// Reflector shapes (pairs of open sides): the 4 corner triangles on squares; on
+// honeycomb, any two sides that aren't opposite (a bend of 60 or 120 degrees).
+const HEX_MIRROR_SHAPES = [];
+for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) if (b - a !== 3) HEX_MIRROR_SHAPES.push([a, b]);
+const mirrorShapes = () => (dirCount() === 6 ? HEX_MIRROR_SHAPES : MIRROR_SHAPES);
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -428,7 +433,8 @@ function placeMirrors(n, count, rng) {
     const x = 1 + ((rng() * (n - 2)) | 0);
     const y = 1 + ((rng() * (n - 2)) | 0);
     if (mirrors.some(([mx, my]) => Math.abs(mx - x) <= 1 && Math.abs(my - y) <= 1)) continue;
-    const [a, b] = MIRROR_SHAPES[(rng() * 4) | 0];
+    const shapes = mirrorShapes();
+    const [a, b] = shapes[(rng() * shapes.length) | 0];
     mirrors.push([x, y, a, b]);
   }
   return mirrors;
@@ -472,13 +478,14 @@ function aimSeeds(n, mirrors, map, rng) {
   for (const [mx, my, a, b] of mirrors) {
     const options = [];
     for (const side of [a, b]) {
+      let h = step(mx, my, side);
       for (let dist = 1; dist < n; dist++) {
-        const h = [mx + DIRS[side][0] * dist, my + DIRS[side][1] * dist];
-        const k = [mx + DIRS[side][0] * (dist + 1), my + DIRS[side][1] * (dist + 1)];
+        const k = step(h[0], h[1], side);
         if (!inBounds(n, k[0], k[1])) break;
         if (taken.has(h[1] * n + h[0]) || taken.has(k[1] * n + k[0])) break;
-        const path = tracePath(n, h[0], h[1], (side + 2) % 4, map);
+        const path = tracePath(n, h[0], h[1], (side + dirCount() / 2) % dirCount(), map);
         if (path.escapes) options.push([h, k]);
+        h = k;
       }
     }
     if (!options.length) return null;
@@ -525,14 +532,14 @@ function carve(n, arrows, rng, { count, type, minLen = 3, tries = 400, mirrors =
     if (bi < 0 || arrows[bi].cells.length <= minLen || arrows[bi] === a || (avoidLines && avoidLines.has(bi))) continue;
     // Travel direction as A enters the square.
     const prev = k ? path.cells[k - 1] : a.cells[0];
-    const dir = DIRS.findIndex(([dx, dy]) => dx === x - prev[0] && dy === y - prev[1]);
+    const dir = dirBetween(prev, [x, y]);
     let piece;
     if (type === 'gate') {
       piece = [x, y];
     } else {
       // A reflector whose open sides include the side A comes in through.
-      const entry = (dir + 2) % 4;
-      const fits = MIRROR_SHAPES.filter(([p, q]) => p === entry || q === entry);
+      const entry = (dir + dirCount() / 2) % dirCount();
+      const fits = mirrorShapes().filter(([p, q]) => p === entry || q === entry);
       piece = [x, y, ...fits[(rng() * fits.length) | 0]];
     }
     const trial = arrows.slice();

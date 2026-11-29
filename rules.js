@@ -27,7 +27,9 @@
  * hexagons, odd rows shifted half a cell right, stored as [column, row]. Eels
  * move in 6 directions (0 up-right, 1 right, 2 down-right, 3 down-left, 4 left,
  * 5 up-left) and turn by 60 or 120 degrees. Everything that follows a track
- * works the same; reflectors aren't used on honeycomb boards (yet).
+ * works the same. A honeycomb reflector has two of its six sides open (as
+ * [x, y, sideA, sideB]): an eel comes in through one and leaves through the
+ * other, bent by 60 or 120 degrees; turning one turns both sides a sixth of a turn.
  */
 (function (root) {
   'use strict';
@@ -126,9 +128,9 @@
       const [nx, ny] = step(x, y, dir);
       if (!inBounds(n, nx, ny)) return { cells, escapes: true, dir };
       let next = dir;
-      const m = !hex && mirrors && mirrors.get(ny * n + nx);
+      const m = mirrors && mirrors.get(ny * n + nx);
       if (m) {
-        const entry = (dir + 2) % 4; // the side it comes in through
+        const entry = (dir + dirCount() / 2) % dirCount(); // the side it comes in through
         if (!m.includes(entry)) return { cells, escapes: false, dir };
         next = m[0] === entry ? m[1] : m[0];
       }
@@ -448,6 +450,7 @@
 
   /** The reflectors after turning reflector `k` one step clockwise. */
   function turnMirror(mirrors, k) {
+    if (hex) return mirrors.map((m, i) => (i === k ? [m[0], m[1], (m[2] + 1) % 6, (m[3] + 1) % 6] : m));
     return mirrors.map((m, i) => (i === k ? [m[0], m[1], ...SHAPE_LIST[TURN[shapeOf(m[2], m[3])]]] : m));
   }
 
@@ -1194,8 +1197,9 @@
       }
       return out;
     });
-    const m = mirrors.map(([x, y, a, b]) => enc1(x) + enc1(y) +
-      SHAPES.findIndex(([p, q]) => (p === a && q === b) || (p === b && q === a))).join('');
+    // Reflectors: x y shape (square), or x y sideA sideB (honeycomb).
+    const m = mirrors.map(([x, y, a, b]) => enc1(x) + enc1(y) + (isHex ? `${a}${b}` :
+      SHAPES.findIndex(([p, q]) => (p === a && q === b) || (p === b && q === a)))).join('');
     // Extras: R = reflectors can be turned; G/P x y colour = gate / plate.
     let x = extras.rotatable ? 'R' : '';
     for (const [gx, gy, c] of extras.gates || []) x += 'G' + enc1(gx) + enc1(gy) + c;
@@ -1225,8 +1229,9 @@
       return { cells, dir, clear };
     });
     const mirrors = [];
-    for (let i = 0; i + 2 < (mirrorText || '').length + 0; i += 3) {
-      const [a, b] = SHAPES[Number(mirrorText[i + 2])];
+    const per = isHex ? 4 : 3;
+    for (let i = 0; i + per - 1 < (mirrorText || '').length; i += per) {
+      const [a, b] = isHex ? [Number(mirrorText[i + 2]), Number(mirrorText[i + 3])] : SHAPES[Number(mirrorText[i + 2])];
       mirrors.push([dec1(mirrorText[i]), dec1(mirrorText[i + 1]), a, b]);
     }
     const gates = [];

@@ -976,7 +976,7 @@
     }
     const before = state.mirrors;
     state.mirrors = turnMirror(state.mirrors, k);
-    const a = ANGLE[shapeIndex(m[2], m[3])];
+    const a = window.ArrowRules.getShape() === 'hex' ? m[2] : ANGLE[shapeIndex(m[2], m[3])];
     animateTurn(k, a, a + 1);
     rebuildLines();
     state.history.push({ turn: k, mirrors: before });
@@ -1275,7 +1275,7 @@
     sfx('undo');
     if (last.turn !== undefined) {
       const m = state.mirrors[last.turn];
-      const a = ANGLE[shapeIndex(m[2], m[3])];
+      const a = window.ArrowRules.getShape() === 'hex' ? m[2] : ANGLE[shapeIndex(m[2], m[3])];
       state.mirrors = last.mirrors;
       animateTurn(last.turn, a, a - 1);
       rebuildLines();
@@ -1564,6 +1564,76 @@
     drawScene({ background: false, lines: moving, overlays: true });
   }
 
+  /**
+   * A honeycomb reflector, drawn at the origin: reef rock filling the closed
+   * part of the hexagon, and the pearl face across it that eels coming in
+   * through open side a or b bounce off (sides as directions, 0 = up-right).
+   */
+  const HEX_SIDE_ANGLES = [-60, 0, 60, 120, 180, -120].map((d) => (d * Math.PI) / 180);
+  function hexReflector(c, cell, a, b, { flash = 0, danger, turns, turnColor }) {
+    const r = (cell / Math.sqrt(3)) * 0.92; // centre to corner, a little inside the cell
+    const corners = Array.from({ length: 6 }, (_, k) => [r * Math.cos(Math.PI / 6 + (k * Math.PI) / 3), r * Math.sin(Math.PI / 6 + (k * Math.PI) / 3)]);
+    // Unit normal pointing into the open part (between the two open sides).
+    let nx = Math.cos(HEX_SIDE_ANGLES[a]) + Math.cos(HEX_SIDE_ANGLES[b]);
+    let ny = Math.sin(HEX_SIDE_ANGLES[a]) + Math.sin(HEX_SIDE_ANGLES[b]);
+    const len = Math.hypot(nx, ny) || 1;
+    nx /= len;
+    ny /= len;
+    const off = -cell * 0.04; // the face sits just behind the centre
+    const side = ([x, y]) => x * nx + y * ny - off; // > 0: open water, <= 0: rock
+    // Clip the hexagon to the rock side; the two new corners are the face's ends.
+    const rock = [];
+    const face = [];
+    corners.forEach((p, k) => {
+      const q = corners[(k + 1) % 6];
+      const sp = side(p);
+      const sq = side(q);
+      if (sp <= 0) rock.push(p);
+      if ((sp <= 0) !== (sq <= 0)) {
+        const t = sp / (sp - sq);
+        const x = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+        rock.push(x);
+        face.push(x);
+      }
+    });
+    c.save();
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    const g = c.createLinearGradient(-nx * r, -ny * r, nx * r * 0.2, ny * r * 0.2);
+    g.addColorStop(0, '#4a3a78');
+    g.addColorStop(1, '#2a3566');
+    c.fillStyle = g;
+    c.strokeStyle = '#4b5b96';
+    c.lineWidth = cell * 0.05;
+    c.beginPath();
+    rock.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.closePath();
+    c.fill();
+    c.stroke();
+    // A few pink polyps on the rock.
+    c.fillStyle = 'rgba(255, 122, 168, 0.75)';
+    for (const [u, v, s] of [[-0.45, 0.25, 0.09], [-0.6, -0.2, 0.07], [-0.3, -0.45, 0.06]]) {
+      // (u along the normal, into the rock; v across it)
+      const x = (u * nx - v * ny) * r;
+      const y = (u * ny + v * nx) * r;
+      c.beginPath(); c.arc(x, y, s * r, 0, Math.PI * 2); c.fill();
+    }
+    if (face.length === 2) {
+      const [[x1, y1], [x2, y2]] = face;
+      c.strokeStyle = flash > 0 ? danger : turns ? turnColor : '#bfefff';
+      c.globalAlpha = 0.3;
+      c.lineWidth = cell * 0.22;
+      c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+      c.globalAlpha = 1;
+      const nacre = c.createLinearGradient(x1, y1, x2, y2);
+      ['#ffd0ea', '#a8f6ff', '#d9c8ff', '#fff2c8', '#b8fff0'].forEach((col, k, all) => nacre.addColorStop(k / (all.length - 1), col));
+      c.strokeStyle = nacre;
+      c.lineWidth = cell * 0.1;
+      c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+    }
+    c.restore();
+  }
+
   function drawScene({ background: withBackground, lines: which, overlays }) {
     const dpr = boardDpr();
     const size = canvas.width / dpr;
@@ -1617,6 +1687,20 @@
       const { any, covered } = gateState();
       const box = (x, y, inset) => { const [cx, cy] = P(x, y); return [cx - cell / 2 + cell * inset, cy - cell / 2 + cell * inset, cell * (1 - 2 * inset)]; };
       const roundRect = (x, y, w, r) => {
+        if (hexBoard) {
+          // Honeycomb: a hexagon the same size.
+          const cx = x + w / 2;
+          const cy = y + w / 2;
+          const rr = (w / 2) * 1.08;
+          ctx.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const ang = Math.PI / 6 + (k * Math.PI) / 3;
+            if (k === 0) ctx.moveTo(cx + rr * Math.cos(ang), cy + rr * Math.sin(ang));
+            else ctx.lineTo(cx + rr * Math.cos(ang), cy + rr * Math.sin(ang));
+          }
+          ctx.closePath();
+          return;
+        }
         ctx.beginPath();
         ctx.moveTo(x + r, y);
         ctx.arcTo(x + w, y, x + w, y + w, r);
@@ -1695,12 +1779,15 @@
     const half = cell * 0.4;
     const now = performance.now();
     state.mirrors.forEach(([mx, my, a, b], k) => {
-      let quarter = ANGLE[shapeIndex(a, b)];
+      let quarter = hexBoard ? 0 : ANGLE[shapeIndex(a, b)];
+      let spin = 0; // honeycomb: radians still to turn (drawn in its new place, turned back)
       const anim = state.mirrorAnim[k];
       if (anim) {
         const t = Math.min(1, (now - anim.start) / 160);
+        const eased = 1 - (1 - t) * (1 - t);
         if (t >= 1) state.mirrorAnim[k] = null;
-        else quarter = anim.from + (anim.to - anim.from) * (1 - (1 - t) * (1 - t));
+        else if (hexBoard) spin = (eased - 1) * (anim.to - anim.from) * (Math.PI / 3);
+        else quarter = anim.from + (anim.to - anim.from) * eased;
       }
       const flash = state.mirrorFlash[k] || 0;
       const hinted = state.hint && state.hint.turn === k;
@@ -1715,6 +1802,12 @@
         ctx.arc(0, 0, cell * 0.55, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 1;
+      }
+      if (hexBoard) {
+        ctx.rotate(spin);
+        hexReflector(ctx, cell, a, b, { flash, danger: colors.danger, turns: state.rotatable, turnColor: colors.turnable });
+        ctx.restore();
+        return;
       }
       ctx.rotate((quarter * Math.PI) / 2);
       // Up-left shape: corner at bottom-right, slanted side from top-right to
