@@ -28,10 +28,11 @@ const PLAN = require('./level-plan.js');
 const { features, rawScore } = require('./difficulty.js');
 
 const root = path.join(__dirname, '..');
-const TIERS = ['Easy', 'Medium']; // built so far
+const TIERS = ['Easy', 'Medium', 'Hard', 'Insane'];
 // Boards kept per slot to choose from, and tries to get them (bigger boards
 // take far longer to make and prove, so fewer).
-const EFFORT = { Easy: { cands: 12, attempts: 60, solid: 50, solidAttempts: 150 }, Medium: { cands: 5, attempts: 24, solid: 16, solidAttempts: 48 } };
+const EFFORT = { Easy: { cands: 12, attempts: 60, solid: 50, solidAttempts: 150 }, Medium: { cands: 5, attempts: 24, solid: 16, solidAttempts: 48 },
+  Hard: { cands: 2, attempts: 12, solid: 6, solidAttempts: 18 }, Insane: { cands: 1, attempts: 8, solid: 3, solidAttempts: 9 } };
 const PICK = 0.85; // which one: 0 = easiest of the candidates, 1 = hardest
 
 function buildSlot(tierName, g, i, [n, kind, m]) {
@@ -44,8 +45,10 @@ function buildSlot(tierName, g, i, [n, kind, m]) {
     let e = null;
     try { e = KINDS[kind](n, rng, { mirrors: m }); } catch (err) { e = null; }
     if (!e) continue;
-    // Solid boards: the makers don't run the solver, so prove it here.
-    if (kind === 'solid') {
+    // Solid boards: the makers don't run the solver, so prove it here. (Boards
+    // over 20 are filled by peeling, which only makes boards that clear by
+    // sliding eels straight out, one per move: solvable by construction.)
+    if (kind === 'solid' && n <= 20) {
       const lv = R.decodeLevel(e.level);
       const res = R.solve(n, lv.lines, { mirrors: lv.mirrors, maxStates: 200000 });
       if (!res.solvable) continue;

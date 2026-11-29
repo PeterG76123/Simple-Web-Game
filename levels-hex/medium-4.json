@@ -209,5 +209,18 @@
   "solution": "t0 t0 37:x 34:x 33:x 35:x 30:x 25:x 15:x 21:x 29:x 27:x 23:x 22:x 8:x 7:x 13:x 6:x 32:x 36:x 31:x 24:x 28:x 19:x 17:x 16:x 18:x 3:x 1:x 0:x 5:x 4:x 20:1 9:x 14:x 12:x 11:x 10:x 20:x 2:x 26:x",
   "kind": "combo",
   "score": 111.74178496276082
+ },
+ {
+  "level": "*k|45|h4DCABAEaBFAEA,32aACABBDBABD,42BACB,b0DEA,e1Cd,f0EDDB,07AEAFBAFDFAFBcABDDCDDBDD,68BAAFE,74EEAEEDBDBDDceDEAAA,g0DBABDDEDDBABA,d4ACDBDCAACDBd,a2DBDBDDB,83DFab,55DDBBA,b8AEEFAFd,j5DEDCABDCDEaEFDCEFFEC,d0ECEDBDBDDBDBDDBA,6iFACAAAEFFEEAFAACDCAA,5jEA,87DdbD,8dFBFABAEAE,7dFAFd,9eABFF,icDCa,0cAAEAF,2bFDdB,bgBAAFDDFAFFAABDDCAAACDDBD,3eAEAAF,5dCCEDDEAFBAEA,fbFDCddBD,jcAE,jdDDEFEAEABAE,1fDEA,0eABDB,1jAAAfd,0jAEab,8iACAFAAC,4iDEA,ajEEeEAAA,jfDCDEAEAEEAEDEFDCDDEAaeD,jjEEFDEAAEDFDCE|39026635ah2063131812|RG8f0Gai1Gag2P200Pj91Pe12",
+  "lines": 41,
+  "partial": 1,
+  "rounds": 0,
+  "initialFree": 0,
+  "states": 20001,
+  "turns": 3,
+  "gates": 3,
+  "solution": "t2 t2 t2 40:x 39:x 38:x 36:x 35:x 34:x 33:x 31:x 29:x 27:x 24:x 22:x 20:x 18:x 17:x 21:x 15:x 14:x 9:x 6:x 3:x 11:x 12:x 1:x 2:x 0:x 5:x 16:x 19:x 10:x 8:x 13:x 32:x 28:x 37:x 26:x 25:x 7:x 4:x 30:1 23:x 30:x",
+  "kind": "combo",
+  "score": 121.45178496276081
  }
 ]
