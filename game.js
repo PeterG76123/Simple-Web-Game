@@ -2429,6 +2429,11 @@
         const back = (progress.modeTier || {})[mode];
         tier = back !== undefined && (mode === 'honeycomb' ? isHexTier(back) : back < REAL_TIERS) ? back : (mode === 'honeycomb' ? HEX_BASE : 0);
         menuGroup = (progress.lastGroup || {})[tier] || 0;
+        // The first time: what's different.
+        if (mode === 'honeycomb' && !progress.honeycombSeen) {
+          progress.honeycombSeen = true;
+          if (window.ArrowShop) window.ArrowShop.toast('Honeycomb: eels on hexagons can go 6 ways. Same rules, whole new puzzles!');
+        }
         saveProgress();
         renderMenu();
       });
