@@ -89,6 +89,9 @@ function buildGroup(tierName, g, slots, fresh) {
     const [n, kind, m] = slot;
     const tries = [slot, [n + 1, kind, m], [n, kind, Math.max(1, m - 2)], [n - 2, kind, Math.max(1, m - 2)], [n - 4, kind, Math.max(1, m - 3)]];
     if (SIMPLER[kind]) { const [k2, m2] = SIMPLER[kind](m); tries.push([n, k2, m2], [n - 3, k2, m2]); }
+    // Last resorts for the biggest boards: the group's own idea, scaled right down.
+    const base = SIMPLER[kind] ? SIMPLER[kind](m)[0] : kind;
+    tries.push([n - 6, base, Math.min(m, 4)], [n - 8, base, 3], [Math.min(n - 8, 28), base, 2]);
     let e = null;
     for (const t of tries) {
       e = buildSlot(tierName, g, i, [Math.max(4, t[0]), t[1], t[2]]);
