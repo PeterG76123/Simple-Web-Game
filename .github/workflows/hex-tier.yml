@@ -24,7 +24,12 @@ jobs:
         with: { node-version: 22 }
       - name: Build ${{ inputs.tier }} group ${{ matrix.group }}
         # Stops itself before the job's time limit, keeping what it has built.
-        run: timeout 335m node tools/hex-levels.js --tier ${{ inputs.tier }} --group ${{ matrix.group }} || echo "stopped early, run again to finish"
+        run: |
+          set +e
+          timeout 335m node tools/hex-levels.js --tier ${{ inputs.tier }} --group ${{ matrix.group }}
+          rc=$?
+          if [ $rc -eq 124 ]; then echo "Stopped at the time limit: run again to finish."; exit 0; fi
+          exit $rc
       - uses: actions/upload-artifact@v4
         if: always()
         with:

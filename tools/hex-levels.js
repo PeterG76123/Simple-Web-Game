@@ -36,6 +36,12 @@ const extraSlots = (tierName, g) => (tierName === 'Insane' && g === 0 ? INSANE_S
 const TIERS = ['Easy', 'Medium', 'Hard', 'Insane'];
 // Boards kept per slot to choose from, and tries to get them (bigger boards
 // take far longer to make and prove, so fewer).
+// Simpler stand-ins for kinds that may not build on the biggest boards: [kind, count].
+const SIMPLER = {
+  combo: () => ['gatesclear', 3], gatesclear: (m) => ['gates', m], rotclear: (m) => ['rotate', m],
+  twinsall: (m) => ['twinsgates', m], twinsturn: (m) => ['twins', m], twinsmix: (m) => ['twinsclear', m],
+  twinsclear: (m) => ['twins', m], twinsgates: (m) => ['twins', m], twinsmirror: (m) => ['twins', m],
+};
 const EFFORT = { Easy: { cands: 12, attempts: 60, solid: 50, solidAttempts: 150 }, Medium: { cands: 5, attempts: 24, solid: 16, solidAttempts: 48 },
   Hard: { cands: 2, attempts: 12, solid: 6, solidAttempts: 18 }, Insane: { cands: 1, attempts: 8, solid: 3, solidAttempts: 9 } };
 const PICK = 0.85; // which one: 0 = easiest of the candidates, 1 = hardest
@@ -75,12 +81,19 @@ function buildGroup(tierName, g, slots, fresh) {
   const have = !fresh && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
   const out = [];
   slots.forEach((slot, i) => {
-    if (have[i] && have[i].kind === slot[1]) { out.push(have[i]); return; }
+    if (have[i]) { out.push(have[i]); return; }
     const t0 = Date.now();
-    let e = buildSlot(tierName, g, i, slot);
-    // A slot that won't build on a hexagon board: try one size bigger, then smaller.
-    if (!e) e = buildSlot(tierName, g, i, [slot[0] + 1, slot[1], slot[2]]);
-    if (!e) e = buildSlot(tierName, g, i, [Math.max(4, slot[0] - 1), slot[1], slot[2]]);
+    // A slot that won't build on a hexagon board (the biggest mixed ones can
+    // run out of search before a layout is proven): fall back step by step to
+    // fewer pieces, a slightly smaller board, then a simpler mix of the same group's ideas.
+    const [n, kind, m] = slot;
+    const tries = [slot, [n + 1, kind, m], [n, kind, Math.max(1, m - 2)], [n - 2, kind, Math.max(1, m - 2)], [n - 4, kind, Math.max(1, m - 3)]];
+    if (SIMPLER[kind]) { const [k2, m2] = SIMPLER[kind](m); tries.push([n, k2, m2], [n - 3, k2, m2]); }
+    let e = null;
+    for (const t of tries) {
+      e = buildSlot(tierName, g, i, [Math.max(4, t[0]), t[1], t[2]]);
+      if (e) { if (t !== slot) console.log(`  (slot ${i}: used ${t.join(' ')} instead of ${slot.join(' ')})`); break; }
+    }
     if (!e) throw new Error(`No level for ${tierName} group ${g} slot ${i} (${slot.join(' ')})`);
     out.push(e);
     const lv = R.decodeLevel(e.level);
