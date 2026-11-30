@@ -22,6 +22,8 @@
   // While it's being built, Honeycomb shows only for testers (a link with ?honeycomb).
   const HEX_TEST_KEY = 'eel-honeycomb-test';
   try { if (/[?&]honeycomb\b/.test(location.search)) localStorage.setItem(HEX_TEST_KEY, '1'); } catch (e) { /* ignore */ }
+  // Testers who opened the ?honeycomb link (they also get "Unlock all levels"; never in the apps).
+  const testerLink = () => { try { return localStorage.getItem(HEX_TEST_KEY) === '1'; } catch (e) { return false; } };
   const honeycombOn = () => {
     if (!HEX_TIERS) return false;
     if (window.ArrowConfig && window.ArrowConfig.get('honeycomb') === true) return true;
@@ -209,7 +211,7 @@
   // (The testUnlockAll setting opens everything, for testing only.)
   // (Testers with the Honeycomb test link also get an "Unlock all levels" switch in Settings.)
   const unlockAll = () => !!(window.ArrowConfig && window.ArrowConfig.get('testUnlockAll') === true) ||
-    (honeycombOn() && !!(window.ArrowSettings && window.ArrowSettings.get('unlockAll')));
+    (testerLink() && !!(window.ArrowSettings && window.ArrowSettings.get('unlockAll')));
   const doneIn = (t, g) => {
     const grp = (TIERS[t] && TIERS[t].groups[g]);
     return grp ? grp.levels.filter((_, i) => progress.completed.includes(`${t}-${g}-${i}`)).length : 0;
@@ -2684,7 +2686,7 @@
   }
   window.ArrowGame = Object.assign(window.ArrowGame || {}, { playDaily });
   // Testers: the "Unlock all levels" switch shows, and redraws the menu when flipped.
-  if ($('unlockAllSetting')) $('unlockAllSetting').hidden = !honeycombOn();
+  if ($('unlockAllSetting')) $('unlockAllSetting').hidden = !testerLink();
   if (window.ArrowSettings) window.ArrowSettings.onChange((name) => { if (name === 'unlockAll' && screens.menu.classList.contains('active')) renderMenu(); });
 
   if (progress.last && isPlayTier(progress.last.tier) && TIERS[progress.last.tier] && (!isHexTier(progress.last.tier) || honeycombOn())) { tier = progress.last.tier; menuGroup = progress.last.group; }

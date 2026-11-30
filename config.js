@@ -14,6 +14,8 @@
   const DEFAULTS = {
     // Every level open, for testing only (leave false for release).
     testUnlockAll: false,
+    // Honeycomb (hexagon boards): the Reef / Honeycomb switch on the menu.
+    honeycomb: true,
     ads: {
       // No full-screen ads until the player has finished this many levels.
       graceLevels: 10,
