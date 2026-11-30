@@ -66,7 +66,7 @@ function buildSlot(tierName, g, i, [n, kind, m]) {
       e.states = res.states;
     }
     e.kind = kind;
-    e.score = rawScore(features(e));
+    try { e.score = rawScore(features(e)); } catch (err) { continue; } // (doesn't read back: skip it)
     cands.push(e);
   }
   if (!cands.length) return null;
@@ -94,7 +94,8 @@ function buildGroup(tierName, g, slots, fresh) {
     tries.push([n - 6, base, Math.min(m, 4)], [n - 8, base, 3], [Math.min(n - 8, 28), base, 2]);
     let e = null;
     for (const t of tries) {
-      e = buildSlot(tierName, g, i, [Math.max(4, t[0]), t[1], t[2]]);
+      // (Boards are at most 40 wide: the level format has 40 position letters.)
+      e = buildSlot(tierName, g, i, [Math.min(40, Math.max(4, t[0])), t[1], t[2]]);
       if (e) { if (t !== slot) console.log(`  (slot ${i}: used ${t.join(' ')} instead of ${slot.join(' ')})`); break; }
     }
     if (!e) throw new Error(`No level for ${tierName} group ${g} slot ${i} (${slot.join(' ')})`);
