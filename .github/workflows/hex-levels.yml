@@ -1,15 +1,21 @@
 # Builds the Honeycomb levels (tools/hex-levels.js) on GitHub's machines, which
 # keep going for hours. Each difficulty builds its 6 groups side by side, then
 # commits them; the next difficulty starts from that commit. Every group
-# resumes from its levels-hex/<tier>-<group>.json, so a run that hits the time
-# limit just needs running again.
+# resumes from its levels-hex/<tier>-<group>.json. If any group is still
+# unfinished at the end (time limit or an error), the workflow starts itself
+# again (up to 5 rounds), so the build carries on without anyone watching.
 name: Honeycomb levels
 
 on:
   workflow_dispatch:
+    inputs:
+      round:
+        description: 'Which round this is (it re-runs itself while levels are missing, up to 5)'
+        default: '1'
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   medium:
@@ -25,3 +31,29 @@ jobs:
     if: always()
     uses: ./.github/workflows/hex-tier.yml
     with: { tier: Insane }
+  again:
+    needs: insane
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - name: Start another round if any group is unfinished
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUND: ${{ inputs.round || '1' }}
+        run: |
+          missing=$(node -e "
+            const P = require('./tools/level-plan.js'); const fs = require('fs'); let m = 0;
+            for (const t of P.tiers) t.groups.forEach((g, i) => {
+              const want = g.slots.length || (t.name === 'Insane' ? 25 : 0);
+              const f = 'levels-hex/' + t.name.toLowerCase() + '-' + i + '.json';
+              const have = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).length : 0;
+              if (have < want) { m++; console.error(t.name + ' group ' + i + ': ' + have + '/' + want); }
+            });
+            console.log(m);")
+          echo "Unfinished groups: $missing (round $ROUND)"
+          if [ "$missing" -gt 0 ] && [ "$ROUND" -lt 5 ]; then
+            gh api -X POST repos/${{ github.repository }}/actions/workflows/hex-levels.yml/dispatches -f ref=main -f "inputs[round]=$((ROUND + 1))"
+            echo "Started round $((ROUND + 1))."
+          fi
