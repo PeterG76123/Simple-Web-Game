@@ -1100,7 +1100,7 @@
    * and checks every move is allowed and the board ends up clear. Used to
    * prove a level can be solved without a search. Returns true or false.
    */
-  function playPath(n, arrows, { mirrors = [], rotatable = false, gates = [], plates = [], twins = [] }, path) {
+  function playPath(n, arrows, { mirrors = [], rotatable = false, gates = [], plates = [], twins = [] }, path, { state = false } = {}) {
     const world = makeWorld(n, gates, plates);
     let ms = mirrors.map((m) => m.slice());
     const build = () => {
@@ -1143,6 +1143,8 @@
         offsets[id] = step.to;
       }
     }
+    // state: where everything ended up (for checking positions part way through).
+    if (state) return { offsets, mirrors: ms };
     return offsets.every((o) => o < 0);
   }
 

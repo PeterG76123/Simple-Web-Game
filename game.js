@@ -1094,16 +1094,53 @@
     const my = py - drag.lastY;
     drag.lastX = px;
     drag.lastY = py;
-    const head = line.offset + line.len - 1;
-    const fwd = Math.min(line.track.length - 2, Math.floor(head + 1e-6));
-    const bwd = Math.max(1, Math.ceil(head - 1e-6));
-    const [fx, fy] = stepVec(line.track, fwd);
-    const [bx, by] = stepVec(line.track, bwd - 1);
-    const ahead = (mx * fx + my * fy) / drag.cell; // along the way forward
-    const behind = (mx * bx + my * by) / drag.cell; // along the way it came
-    const pushed = ahead > 0 ? ahead : behind < 0 ? behind : 0;
     const limit = r.exit ? line.exitAt : r.max;
-    drag.wanted = Math.max(back.min - 1, Math.min(limit + 1, drag.wanted + pushed));
+    if (window.ArrowRules.getShape() === 'hex') {
+      // Honeycomb: eels bend by up to 120 degrees, too sharp for following the
+      // head's direction (moving on round a sharp bend would count partly as
+      // going back). Instead the part of the eel under the finger follows the
+      // finger along the eel's own path: the nearest point to the finger, a
+      // little either side of where it is now.
+      const L = layout(boardSize());
+      const at = (t) => {
+        const p = Math.max(0, Math.min(line.track.length - 1, t));
+        const i = Math.min(line.track.length - 2, Math.floor(p));
+        const f = p - i;
+        const a = cellPos(line.track[i][0], line.track[i][1], L);
+        const b = cellPos(line.track[i + 1][0], line.track[i + 1][1], L);
+        return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      };
+      if (drag.grab === undefined) {
+        // Which segment was picked up (nearest to where the finger went down).
+        let bestK = line.len - 1;
+        let bestD = Infinity;
+        for (let k = 0; k < line.len; k++) {
+          const [x, y] = at(line.rest + k);
+          const d = (x - drag.startX) ** 2 + (y - drag.startY) ** 2;
+          if (d < bestD) { bestD = d; bestK = k; }
+        }
+        drag.grab = bestK;
+      }
+      let best = drag.wanted;
+      let bestD = Infinity;
+      for (let o = drag.wanted - 1.5; o <= drag.wanted + 1.5 + 1e-9; o += 0.05) {
+        if (o < back.min - 1 || o > limit + 1) continue;
+        const [x, y] = at(o + drag.grab);
+        const d = (x - px) ** 2 + (y - py) ** 2;
+        if (d < bestD - 1e-6) { bestD = d; best = o; }
+      }
+      drag.wanted = best;
+    } else {
+      const head = line.offset + line.len - 1;
+      const fwd = Math.min(line.track.length - 2, Math.floor(head + 1e-6));
+      const bwd = Math.max(1, Math.ceil(head - 1e-6));
+      const [fx, fy] = stepVec(line.track, fwd);
+      const [bx, by] = stepVec(line.track, bwd - 1);
+      const ahead = (mx * fx + my * fy) / drag.cell; // along the way forward
+      const behind = (mx * bx + my * by) / drag.cell; // along the way it came
+      const pushed = ahead > 0 ? ahead : behind < 0 ? behind : 0;
+      drag.wanted = Math.max(back.min - 1, Math.min(limit + 1, drag.wanted + pushed));
+    }
     const wanted = drag.wanted;
     line.offset = Math.max(back.min, Math.min(wanted, limit));
     // Its twin follows, square for square.
