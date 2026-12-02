@@ -76,6 +76,8 @@
   function showLastError() {
     const el = document.getElementById('lastError');
     if (!el) return;
+    // Only testers (the ?honeycomb link) see it; it's still kept for them to report.
+    if (!testerLink()) { el.hidden = true; return; }
     let e = null;
     try { e = JSON.parse(localStorage.getItem(ERROR_KEY)); } catch (err) { /* none */ }
     el.hidden = !e;
