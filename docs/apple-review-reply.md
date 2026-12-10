@@ -6,7 +6,50 @@ Paste the Notes below into the reply in App Store Connect. Put the video link in
 
 ---
 
-## Notes to paste
+## Notes field version (use this one)
+
+Apple asked for the answers in **App Review Information > Notes** on the version page, not as a reply. That field takes plain text up to 4,000 characters and no attachments, so this shorter version (about 2,850 characters) goes there, with a shareable video link.
+
+```
+1. SCREEN RECORDING (physical iPhone, fresh install): [VIDEO LINK]
+Shows the ATT prompt, gameplay, hints, the shop, a sandbox purchase of Remove Ads and a hint pack, Restore Purchases, daily puzzles, the aquarium and Settings.
+
+2. PURPOSE AND AUDIENCE
+A calm single-player logic puzzle game (4+) for teens and adults who like puzzles. The player taps glowing eels to send them off the board and must find the right order so they don't block each other.
+- Two board styles, Reef (squares) and Honeycomb (hexagons), each with 600 levels over 4 difficulties and 6 regions with new rules (see-through eels, reflectors, turning reflectors, gates and plates, twins).
+- Four daily picture puzzles each day.
+- An aquarium decorated with pearls earned by solving puzzles. Pearls can't be cashed out or traded.
+
+3. HOW TO USE IT
+No sign-in or setup.
+- Menu: Reef/Honeycomb switch, then a region and level.
+- In a level: tap an eel to send it out, or drag it partway. Hint (3 free a day), Undo, Reset. On Hard/Insane, an optional ad skips a level.
+- Daily puzzles and My aquarium: cards on the menu.
+- Shop: bag icon, top left of the menu. All 7 IAPs, a free hint for watching an ad, a daily bonus (ad for 3 hints), and Restore Purchases.
+- Settings: gear icon. Music, sound effects, sea creatures, Privacy choices (re-opens the ad consent form), privacy policy link.
+IAPs (StoreKit via RevenueCat): Starter Bundle (no ads + 25 hints) and Remove Ads (non-consumable); 10/50/150 Hints and 1,000/6,000 Pearls (consumable). After Remove Ads or the Starter Bundle no interstitials show; optional rewarded ads stay available.
+
+4. ACCOUNTS, CONTENT AND SERVICES
+- No accounts or login. No user-generated content, chat, messaging or social features. Progress is stored only on the device.
+- Google Mobile Ads (AdMob): interstitials between levels (none in the first 10 levels, then at most one per 4 levels and 8 minutes) and optional rewarded ads. Apple's ATT prompt shows on first launch before any ad is requested. Google's UMP consent form shows where the law requires it (e.g. EEA/UK) and can be re-opened from Settings.
+- RevenueCat: processes and restores purchases through StoreKit.
+- Supabase: read-only daily puzzle data. No personal data sent.
+- GitHub Pages: a static settings file (e.g. ad frequency). No data sent.
+- Apple's rating prompt (SKStoreReviewController) after some levels.
+- No analytics or tracking SDK; the app collects no personal data of its own.
+
+5. REGIONS
+Works the same in every region. Only the legally required consent form and local-currency prices differ.
+
+6. RIGHTS
+All art, eels, creatures, puzzles and music are original works by RedCurtain. Fonts: Fredoka and Nunito (SIL Open Font License). No regulated industry, no real-money rewards, no loot boxes: every purchase gives exactly what it says.
+
+Contact: info@redcurtain.com.au
+```
+
+---
+
+## Full version (longer than the Notes field allows)
 
 Hello App Review team, thank you for looking at Eel Escape. Here are the answers to your questions.
 
