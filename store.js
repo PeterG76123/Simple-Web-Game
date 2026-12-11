@@ -38,13 +38,17 @@
       await ready;
       const p = products[product];
       if (!Store.live || !p) return 'failed';
+      const started = Date.now();
       try {
         const { customerInfo } = await RC.purchaseStoreProduct({ product: p });
         noteAds(customerInfo);
         return 'ok';
       } catch (e) {
         const cancelled = e && (e.userCancelled || e.code === '1' || e.code === 1 || /cancel/i.test(e.message || ''));
-        return cancelled ? 'cancelled' : 'failed';
+        if (cancelled) return 'cancelled';
+        // The store may have taken the payment even though the check afterwards
+        // failed (e.g. a slow or flaky connection). Ask again before saying it failed.
+        return (await paidAfterAll(product, p, started)) ? 'ok' : 'failed';
       }
     },
     async restore() {
@@ -56,6 +60,24 @@
       } catch (e) { return false; }
     },
   };
+
+  // After an error: did the purchase go through anyway? "Remove ads" and the
+  // starter bundle show up as the entitlement; packs as a fresh transaction.
+  async function paidAfterAll(product, p, started) {
+    for (const wait of [0, 1500, 4000]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      try {
+        const { customerInfo: info } = await RC.getCustomerInfo();
+        if ((product === 'removeAds' || product === 'starter') && noteAds(info)) return true;
+        const id = p.identifier.split(':')[0];
+        const fresh = (info && info.nonSubscriptionTransactions || []).some((t) =>
+          (t.productIdentifier || '').split(':')[0] === id &&
+          Date.parse(t.purchaseDate) >= started - 60000);
+        if (fresh) return true;
+      } catch (e) { /* try again */ }
+    }
+    return false;
+  }
 
   // Whether this store account owns "Remove ads" (or the starter bundle): make sure the
   // game agrees. With sync (a fresh answer from the store, at start-up or Restore), a
