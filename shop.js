@@ -87,7 +87,8 @@
       const result = await S.buy(product);
       if (result === 'cancelled') { close(true); if (then) then(); return; }
       if (result !== 'ok') {
-        dialog('Purchase didn’t go through', '<p>The store couldn’t confirm this purchase. Please try again in a moment. If you were charged and didn’t get it, email info@redcurtain.com.au and we’ll sort it out.</p>',
+        dialog('Purchase didn’t go through', '<p>The store couldn’t confirm this purchase. Please try again in a moment. If you were charged and didn’t get it, email info@redcurtain.com.au and we’ll sort it out.</p>' +
+          (S.lastError ? `<p class="shop-small">Details: ${String(S.lastError).replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</p>` : ''),
           [{ label: 'OK', primary: true, action: () => { close(true); if (then) then(); } }]);
         return;
       }

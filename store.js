@@ -27,9 +27,24 @@
 
   const products = {}; // game product -> RevenueCat StoreProduct
   let ready = null;
+  let initError = '';
+
+  // What went wrong, in full (code, message, underlying store error), kept as the
+  // game's "last error" so testers can see it in Settings and in the failure dialog.
+  const describe = (e) => {
+    if (!e) return 'unknown error';
+    const bits = [e.code, e.message, e.underlyingErrorMessage, e.readableErrorCode].filter((x) => x !== undefined && x !== null && x !== '');
+    return [...new Set(bits.map(String))].join(' | ') || String(e);
+  };
+  function note(msg) {
+    Store.lastError = msg;
+    const at = new Date().toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    try { localStorage.setItem('eel-last-error-v1', JSON.stringify({ at, msg: ('Purchase: ' + msg).slice(0, 400) })); } catch (err) { /* storage blocked */ }
+  }
 
   const Store = {
     live: false,
+    lastError: '',
     price(product) {
       const p = products[product];
       return p && p.priceString ? p.priceString : (cfg('prices') || {})[product];
@@ -37,7 +52,10 @@
     async buy(product) {
       await ready;
       const p = products[product];
-      if (!Store.live || !p) return 'failed';
+      if (!Store.live || !p) {
+        note(`${Store.live ? 'product not loaded' : 'store not ready'}: ${product} (loaded: ${Object.keys(products).join(', ') || 'none'})${initError ? '; ' + initError : ''}`);
+        return 'failed';
+      }
       const started = Date.now();
       try {
         const { customerInfo } = await RC.purchaseStoreProduct({ product: p });
@@ -46,6 +64,7 @@
       } catch (e) {
         const cancelled = e && (e.userCancelled || e.code === '1' || e.code === 1 || /cancel/i.test(e.message || ''));
         if (cancelled) return 'cancelled';
+        note(`buy ${product}: ${describe(e)}`);
         // The store may have taken the payment even though the check afterwards
         // failed (e.g. a slow or flaky connection). Ask again before saying it failed.
         return (await paidAfterAll(product, p, started)) ? 'ok' : 'failed';
@@ -103,7 +122,7 @@
         Store.live = list.length > 0;
         const { customerInfo } = await RC.getCustomerInfo();
         noteAds(customerInfo, { sync: true });
-      } catch (e) { Store.live = false; }
+      } catch (e) { Store.live = false; initError = 'setup: ' + describe(e); note(initError); }
     })();
   } else {
     ready = Promise.resolve();
