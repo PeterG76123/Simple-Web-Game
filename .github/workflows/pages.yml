@@ -1,6 +1,8 @@
 # Publishes the game as a website with GitHub Pages, so it can be played in a
 # phone's browser without building the app:
 #   https://peterg76123.github.io/Simple-Web-Game/
+# plus the 3D proof of concept for testing at
+#   https://peterg76123.github.io/Simple-Web-Game/3d-demo/
 #
 # Runs on every push to main (and by hand from the Actions tab). The first time,
 # GitHub Pages has to be switched on: Settings > Pages > Build and deployment >
@@ -36,6 +38,17 @@ jobs:
       # Fresh version tags on the scripts and styles, so phones don't keep using
       # cached old copies; then the same files the phone app gets.
       - run: node tools/stamp-versions.js && node tools/build-www.js
+      # The 3D proof of concept (branch ccr-8fe50b6a-4s957b), for testing only,
+      # at .../Simple-Web-Game/3d-demo/. The game at the main address is untouched.
+      # To update it after changes on that branch: run this workflow by hand.
+      - uses: actions/checkout@v4
+        with:
+          ref: ccr-8fe50b6a-4s957b
+          path: demo-3d-src
+      - run: |
+          cd demo-3d-src
+          node tools/stamp-versions.js && node tools/build-www.js
+          cp -r www ../www/3d-demo
       - uses: actions/configure-pages@v5
         with:
           enablement: true
