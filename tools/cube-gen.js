@@ -224,21 +224,30 @@ function encode(n, eels) {
 
 const TIERS = [['Easy', 4, 10], ['Medium', 8, 15], ['Hard', 12, 20], ['Insane', 16, 25]];
 const out = { tiers: [] };
-let themeIdx = 0;
+// Each level is saved as it's made (levels-3d/<tier>-<n>.json), so a run can stop
+// and carry on; progress goes to levels-3d/progress.log.
+const cacheDir = path.join(__dirname, '..', 'levels-3d');
+fs.mkdirSync(cacheDir, { recursive: true });
+const log = (line) => fs.appendFileSync(path.join(cacheDir, 'progress.log'), `${new Date().toISOString().slice(11, 19)} ${line}\n`);
 TIERS.forEach(([name, from, to], ti) => {
   const levels = [];
   for (let i = 0; i < 25; i++) {
     const n = from + Math.floor((i * (to - from + 1)) / 25);
+    const file = path.join(cacheDir, `${ti}-${String(i + 1).padStart(2, '0')}.json`);
+    if (fs.existsSync(file)) { levels.push(JSON.parse(fs.readFileSync(file, 'utf8'))); continue; }
     const maxLen = Math.min(14, n + 3);
-    let got = null;
-    for (let t = 1; !got; t++) {
+    const t0 = Date.now();
+    let got = null, t = 1;
+    for (; !got; t++) {
       if (t > 3000) throw new Error(`no ${n}x${n}x${n} level`);
       got = generate(n, rng(ti * 100000 + i * 1000 + t), 3, maxLen);
     }
-    const [themeName, palette] = THEMES[themeIdx++ % THEMES.length];
+    const [themeName, palette] = THEMES[(ti * 25 + i) % THEMES.length];
     const colors = colour(n, got.eels, got.owner, palette, rng(i + 7));
-    levels.push({ size: n, theme: themeName, palette, eels: encode(n, got.eels), colors: colors.join('') });
-    process.stdout.write(`${name} ${i + 1}: ${n}^3, ${got.eels.length} eels   \r`);
+    const level = { size: n, theme: themeName, palette, eels: encode(n, got.eels), colors: colors.join('') };
+    fs.writeFileSync(file, JSON.stringify(level));
+    levels.push(level);
+    log(`${name} ${i + 1}: ${n}^3, ${got.eels.length} eels, ${t - 1} tries, ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   }
   out.tiers.push({ name, levels });
   const sizes = levels.map((l) => l.size);
