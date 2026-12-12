@@ -223,8 +223,10 @@
     sun.position.set(0.4, 0.8, 1);
     camera.add(sun);
     scene.add(camera);
+    const pan = new T.Group(); // sliding the block round the screen (two fingers)
+    scene.add(pan);
     const block = new T.Group();
-    scene.add(block);
+    pan.add(block);
 
     const quality = n <= 10 ? 1 : n <= 16 ? 0.6 : 0.45; // simpler shapes on big blocks
     // Each eel is one solid tube: straight runs (cylinders) joined by round
@@ -236,7 +238,7 @@
     const q = (k) => Math.max(6, Math.round(k * quality));
     const jointMesh = new T.InstancedMesh(new T.SphereGeometry(R, q(18), q(12)), mat, Math.max(1, nJoint));
     const segMesh = new T.InstancedMesh(new T.CylinderGeometry(R, R, 1, q(18), 1, true), mat, Math.max(1, nSeg));
-    const headMesh = new T.InstancedMesh(new T.SphereGeometry(0.44, q(20), q(14)), mat, eels.length);
+    const headMesh = new T.InstancedMesh(new T.SphereGeometry(0.44, 20, 14), mat, eels.length); // heads stay smooth: they're what you look for
     const eyeMesh = new T.InstancedMesh(new T.SphereGeometry(0.13, 10, 8), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }), eels.length * 2);
     const pupilMesh = new T.InstancedMesh(new T.SphereGeometry(0.07, 8, 6), new T.MeshBasicMaterial({ color: 0x021022 }), eels.length * 2);
     const meshes = [jointMesh, segMesh, headMesh, eyeMesh, pupilMesh];
@@ -324,6 +326,7 @@
       saveRuns(r);
     };
     let dist = n * 2.35;
+    const minDist = n / 2 + 1.6; // right up to the near face of the block
     let dirty = true;
     game.redraw = () => { dirty = true; };
     const size = () => {
@@ -345,12 +348,20 @@
     const active = new Set(); // eels moving or flashing
     game.active = active;
     const canvas = ui.canvas;
+    // Slide by screen pixels: the block moves under the finger at its front face.
+    const slide = (dx, dy) => {
+      const h = ui.stage.getBoundingClientRect().height || 1;
+      const worldPerPx = (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(0.5, camera.position.z - n / 2)) / h;
+      pan.position.x = Math.max(-n, Math.min(n, pan.position.x + dx * worldPerPx));
+      pan.position.y = Math.max(-n, Math.min(n, pan.position.y - dy * worldPerPx));
+      dirty = true;
+    };
     const turn = (dx, dy) => {
       const q = new T.Quaternion();
       const axis = new T.Vector3(dy, dx, 0);
       const len = axis.length();
       if (!len) return;
-      q.setFromAxisAngle(axis.normalize(), len * 0.008);
+      q.setFromAxisAngle(axis.normalize(), len * 0.008 * Math.min(1, dist / (n * 2.35)) ** 0.5);
       block.quaternion.premultiply(q);
       dirty = true;
     };
@@ -368,12 +379,14 @@
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (pinch) { dist = Math.max(n * 1.6, Math.min(n * 6, dist * (pinch / d))); size(); }
+        if (pinch) { dist = Math.max(minDist, Math.min(n * 6, dist * (pinch / d))); size(); }
         pinch = d;
+        // Two fingers moving together slide the block (half each finger's move).
+        slide(dx / 2, dy / 2);
         return;
       }
       moved += Math.abs(dx) + Math.abs(dy);
-      if (moved > 6) turn(dx, dy);
+      if (moved > 6) { if (ev.shiftKey || (ev.buttons & 2)) slide(dx, dy); else turn(dx, dy); }
     };
     canvas.onpointerup = canvas.onpointercancel = (ev) => {
       const wasTap = pointers.size === 1 && moved <= 6 && ev.type === 'pointerup';
@@ -381,7 +394,8 @@
       if (pointers.size < 2) pinch = 0;
       if (wasTap) tap(ev);
     };
-    canvas.onwheel = (ev) => { ev.preventDefault(); dist = Math.max(n * 1.6, Math.min(n * 6, dist * (ev.deltaY > 0 ? 1.08 : 0.93))); size(); };
+    canvas.onwheel = (ev) => { ev.preventDefault(); dist = Math.max(minDist, Math.min(n * 6, dist * (ev.deltaY > 0 ? 1.08 : 0.93))); size(); };
+    canvas.oncontextmenu = (ev) => ev.preventDefault();
 
     const ray = new T.Raycaster();
     const inv = new T.Matrix4();

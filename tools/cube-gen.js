@@ -28,18 +28,19 @@ const path = require('path');
 const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const LETTERS = 'RLUDFB';
 
-// The same colour themes as the themed daily puzzles (tools/daily-make.js).
+// Colour themes (the daily puzzles' theme names), each six clearly different colours:
+// every pair at least 30 apart (CIE76), all bright enough to show on the dark sea.
 const THEMES = [
-  ['Coral reef', ['ff6f61', 'ffb347', 'ff9ff3', 'ffd166', 'ff7aa2', 'f49b70']],
-  ['Deep blue', ['5ef2ff', '4cc9f0', '4895ef', '7b9cff', 'a0c4ff', '56cfe1']],
-  ['Kelp forest', ['9be564', '52b788', 'b5e48c', '74c69d', 'd9ed92', '2dd4bf']],
-  ['Sunset', ['ff6b6b', 'ff9f1c', 'ffbf69', 'f15bb5', 'fee440', 'ff8fab']],
-  ['Glow', ['39ff14', '00f5d4', 'f15bb5', 'fee440', '9b5de5', '00bbf9']],
-  ['Pearl', ['f8f9fa', 'e0c3fc', 'bde0fe', 'ffc8dd', 'cdb4db', 'a2d2ff']],
-  ['Lagoon', ['00f5d4', '00bbf9', '72efdd', '64dfdf', '80ffdb', '5390d9']],
-  ['Ember', ['ff595e', 'ffca3a', 'ff924c', 'ff6392', 'f9844a', 'ffd6a5']],
-  ['Jellyfish', ['c77dff', 'e0aaff', 'ff8fab', '9d4edd', 'f72585', 'b8c0ff']],
-  ['Seafoam', ['b9fbc0', '98f5e1', '8eecf5', '90dbf4', 'a3c4f3', 'cfbaf0']],
+  ['Coral reef', ['ff6f61', 'ffd166', '06d6a0', '4cc9f0', 'c77dff', 'ffc8dd']],
+  ['Deep blue', ['3a86ff', '00f5d4', 'ffbe0b', 'ff006e', 'e49aff', 'e0fbfc']],
+  ['Kelp forest', ['9be564', '2fae6b', 'ffd60a', '00b4d8', 'f4a261', 'f1faee']],
+  ['Sunset', ['ff4d6d', 'ff9f1c', 'fee440', '9b5de5', '00bbf9', 'ffc8dd']],
+  ['Glow', ['39ff14', '00f5d4', 'f15bb5', 'fee440', '9b5de5', 'ff6d00']],
+  ['Pearl', ['ffffff', 'ff8fab', '74c0fc', 'b197fc', 'ffd43b', '63e6be']],
+  ['Lagoon', ['00f5d4', '1e96fc', 'ffd166', 'ef476f', 'b388eb', 'caffbf']],
+  ['Ember', ['ff595e', 'ffca3a', '8ac926', '4cc9f0', 'c77dff', 'ff924c']],
+  ['Jellyfish', ['c77dff', 'f72585', '4cc9f0', 'ffd6ff', '7bf1a8', 'ffbe0b']],
+  ['Seafoam', ['98f5e1', '4ea8de', 'ffb4a2', 'c77dff', 'ffe66d', '70e000']],
 ];
 
 function rng(seed) {
