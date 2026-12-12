@@ -2597,11 +2597,10 @@
     renderModeSwitch();
     // 3D: just its levels, in the level grid.
     const cubeShown = cubeMode && !!window.EelCube && !$('modeSwitch').hidden;
-    $('tierTabs').style.display = cubeShown ? 'none' : '';
     $('groupTabs').style.display = cubeShown ? 'none' : '';
     if (cubeShown) {
       $('groupNote').hidden = true;
-      window.EelCube.renderMenu($('levelGrid'));
+      window.EelCube.renderMenu($('levelGrid'), $('tierTabs'));
       return;
     }
     const tierTabs = $('tierTabs');
