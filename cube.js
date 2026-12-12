@@ -149,9 +149,6 @@
     scene.add(camera);
     const block = new T.Group();
     scene.add(block);
-    // A faint frame round the block, so its shape reads while it empties.
-    const frame = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(n, n, n)), new T.LineBasicMaterial({ color: 0x5ef2ff, transparent: true, opacity: 0.25 }));
-    block.add(frame);
 
     const cols = palette().map((c) => new T.Color(c));
     // Each eel is one solid tube: straight runs (cylinders) joined by round
@@ -305,28 +302,30 @@
         : hit.object === eyeMesh ? Math.floor(hit.instanceId / 2) : hit.instanceId;
       const e = eels[i];
       if (!e || e.gone || e.leaving) return;
-      const blocker = blockerOf(e);
-      if (blocker === null) {
+      if (e.bump) return;
+      const b = blocked(e);
+      if (!b) {
         e.leaving = true;
         e.cells.forEach(([x, y, z]) => game.occ.delete(key(x, y, z)));
         ui.tip.textContent = '';
       } else {
-        eels[blocker].flash = 1.4;
-        e.flash = 0.6;
-        shake = 1;
-        if (navigator.vibrate) navigator.vibrate(30);
+        // It tries: slides on until its nose meets the eel in the way, then back.
+        e.bump = { by: b.eel, to: b.gap + 0.32, out: true };
       }
     }
-    function blockerOf(e) {
+    /** The first eel in an eel's way out, and how many free cells come before it; null if clear. */
+    function blocked(e) {
       let [x, y, z] = e.cells[0];
       const [dx, dy, dz] = DIRS[e.dir];
+      let gap = 0;
       for (x += dx, y += dy, z += dz; x >= 0 && y >= 0 && z >= 0 && x < n && y < n && z < n; x += dx, y += dy, z += dz) {
         const o = game.occ.get(key(x, y, z));
-        if (o !== undefined) return o;
+        if (o !== undefined) return { eel: o, gap };
+        gap++;
       }
       return null;
     }
-    game.blockerOf = blockerOf;
+    game.blockerOf = (e) => (blocked(e) ? blocked(e).eel : null);
 
     // ---------- Each frame ----------
     let last = performance.now();
@@ -339,6 +338,22 @@
           e.t += dt * 14;
           if (e.t >= e.track.length - e.len) { e.gone = true; e.leaving = false; game.left--; updateLeft(); if (!game.left) win(); }
           place(e); changed = true;
+        } else if (e.bump) {
+          const b = e.bump;
+          if (b.out) {
+            e.t = Math.min(b.to, e.t + dt * 12);
+            if (e.t >= b.to) { // bump!
+              b.out = false;
+              eels[b.by].flash = 1.6;
+              shake = 0.6;
+              if (navigator.vibrate) navigator.vibrate(30);
+            }
+          } else {
+            e.t = Math.max(0, e.t - dt * 9);
+            if (e.t <= 0) { e.t = 0; e.bump = null; }
+          }
+          place(e); changed = true;
+          if (eels[b.by].flash > 0) place(eels[b.by]);
         } else if (e.flash > 0) {
           e.flash = Math.max(0, e.flash - dt * 2.5);
           place(e); changed = true;
