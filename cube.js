@@ -1,0 +1,377 @@
+/*
+ * 3D levels (proof of concept): a block of eels you turn round to find one
+ * whose way out is clear. Levels come from cube-levels.js (tools/cube-gen.js);
+ * the 3D drawing is three.js (vendor/three.min.js, loaded when first needed).
+ *
+ *   EelCube.renderMenu(gridEl)  fills the menu's level grid with the 3D levels
+ *   EelCube.play(i)             opens level i
+ *
+ * Rules, as on the flat boards: tap an eel and it slides out head first,
+ * straight on the way its head points, if nothing is in the way to the edge
+ * of the block. Drag to turn the block; pinch or scroll to zoom.
+ */
+(function (root) {
+  'use strict';
+  const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  const DONE_KEY = 'eel-cube-done-v1';
+  const levels = () => root.EelCubeLevels || [];
+  const done = () => { try { return JSON.parse(localStorage.getItem(DONE_KEY)) || {}; } catch (e) { return {}; } };
+  const markDone = (i) => { try { const d = done(); d[i] = true; localStorage.setItem(DONE_KEY, JSON.stringify(d)); } catch (e) { /* ignore */ } };
+
+  // ---------- Menu ----------
+  function renderMenu(grid) {
+    grid.innerHTML = '';
+    grid.dataset.group = '2';
+    grid.style.setProperty('--rows', '1');
+    const d = done();
+    levels().forEach((L, i) => {
+      const b = document.createElement('button');
+      b.className = `level-btn${d[i] ? ' done' : ''}`;
+      b.innerHTML = `<span>${i + 1}</span><span class="sub">${L.size}×${L.size}×${L.size}</span>`;
+      b.setAttribute('aria-label', `3D level ${i + 1}, ${L.size} by ${L.size} by ${L.size}, ${L.eels.length} eels${d[i] ? ', done' : ''}`);
+      b.addEventListener('click', () => play(i));
+      grid.appendChild(b);
+    });
+  }
+
+  // ---------- three.js, loaded on first use ----------
+  let threeReady = null;
+  function loadThree() {
+    if (root.THREE) return Promise.resolve();
+    if (threeReady) return threeReady;
+    threeReady = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'vendor/three.min.js';
+      s.onload = resolve;
+      s.onerror = () => { threeReady = null; reject(new Error('three.js failed to load')); };
+      document.head.appendChild(s);
+    });
+    return threeReady;
+  }
+
+  // ---------- The 3D screen ----------
+  let ui = null; // the screen's elements, made once
+  function makeScreen() {
+    const el = document.createElement('section');
+    el.className = 'cube-screen';
+    el.setAttribute('aria-label', '3D level');
+    el.innerHTML = `
+      <header class="cube-hud">
+        <button class="btn ghost icon-btn cube-back" aria-label="Back to the menu" title="Back">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="cube-title"><strong></strong><span class="cube-left"></span></div>
+        <span class="cube-spacer"></span>
+      </header>
+      <div class="cube-stage"><canvas class="cube-canvas"></canvas><p class="cube-tip">Drag to turn the block. Tap an eel whose way out is clear.</p></div>
+      <footer class="cube-bar">
+        <button class="btn ghost cube-reset">Reset</button>
+        <button class="btn cube-hint">Hint</button>
+      </footer>
+      <div class="cube-win" hidden>
+        <div class="cube-win-card"><h2>Block cleared!</h2><p class="cube-win-text"></p>
+          <div class="cube-win-buttons"><button class="btn cube-next">Next level</button><button class="btn ghost cube-menu">Menu</button></div></div>
+      </div>`;
+    (document.getElementById('app') || document.body).appendChild(el);
+    const q = (s) => el.querySelector(s);
+    ui = { el, canvas: q('.cube-canvas'), stage: q('.cube-stage'), title: q('.cube-title strong'), left: q('.cube-left'),
+      tip: q('.cube-tip'), win: q('.cube-win'), winText: q('.cube-win-text'), next: q('.cube-next') };
+    q('.cube-back').addEventListener('click', close);
+    q('.cube-menu').addEventListener('click', close);
+    q('.cube-reset').addEventListener('click', () => game && start(game.index));
+    q('.cube-hint').addEventListener('click', hint);
+    ui.next.addEventListener('click', () => { if (game && game.index + 1 < levels().length) start(game.index + 1); else close(); });
+  }
+
+  let game = null; // the level being played
+  let three = null; // renderer, scene, camera, meshes (rebuilt per level)
+
+  async function play(i) {
+    if (!ui) makeScreen();
+    ui.el.classList.add('active');
+    try { await loadThree(); } catch (e) {
+      ui.tip.textContent = 'Couldn’t load the 3D drawing. Check your connection and try again.';
+      return;
+    }
+    start(i);
+  }
+
+  function close() {
+    if (three) { three.renderer.setAnimationLoop(null); }
+    if (ui) ui.el.classList.remove('active');
+    game = null;
+    if (root.ArrowGame && root.ArrowGame.refreshMenu) root.ArrowGame.refreshMenu();
+  }
+
+  function palette() {
+    const cs = getComputedStyle(document.documentElement);
+    const out = [];
+    for (let k = 1; k <= 10; k++) { const v = cs.getPropertyValue(`--c${k}`).trim(); if (v) out.push(v); }
+    return out.length ? out : ['#5ef2ff', '#ff5dc8', '#7dff8a', '#ffb347', '#a78bff'];
+  }
+
+  function start(index) {
+    const T = root.THREE;
+    const L = levels()[index];
+    const n = L.size;
+    const key = (x, y, z) => (z * n + y) * n + x;
+    ui.win.hidden = true;
+    ui.title.textContent = `3D level ${index + 1} · ${n}×${n}×${n}`;
+    ui.tip.textContent = 'Drag to turn the block. Tap an eel whose way out is clear.';
+
+    // Eels: each one's track runs tail -> head, then on out of the block.
+    const eels = L.eels.map((e, i) => {
+      const body = e.cells.slice().reverse(); // tail first
+      const [dx, dy, dz] = DIRS[e.dir];
+      const [hx, hy, hz] = e.cells[0];
+      const track = body.slice();
+      for (let k = 1; k <= n + body.length + 2; k++) track.push([hx + dx * k, hy + dy * k, hz + dz * k]);
+      return { i, cells: e.cells, dir: e.dir, len: body.length, track, t: 0, leaving: false, gone: false, flash: 0 };
+    });
+    const occ = new Map();
+    eels.forEach((e) => e.cells.forEach(([x, y, z]) => occ.set(key(x, y, z), e.i)));
+    game = { index, n, eels, occ, left: eels.length };
+    updateLeft();
+
+    // ---------- Scene ----------
+    if (!three) {
+      const renderer = new T.WebGLRenderer({ canvas: ui.canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(2, root.devicePixelRatio || 1));
+      three = { renderer };
+    }
+    const { renderer } = three;
+    const scene = new T.Scene();
+    const camera = new T.PerspectiveCamera(38, 1, 0.1, 500);
+    scene.add(new T.HemisphereLight(0xcfefff, 0x0a1830, 0.9));
+    const sun = new T.DirectionalLight(0xffffff, 0.75);
+    sun.position.set(0.4, 0.8, 1);
+    camera.add(sun);
+    scene.add(camera);
+    const block = new T.Group();
+    scene.add(block);
+    // A faint frame round the block, so its shape reads while it empties.
+    const frame = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(n, n, n)), new T.LineBasicMaterial({ color: 0x5ef2ff, transparent: true, opacity: 0.25 }));
+    block.add(frame);
+
+    const cols = palette().map((c) => new T.Color(c));
+    // Each eel is one solid tube: straight runs (cylinders) joined by round
+    // corners (spheres the same width), with a bigger head and eyes.
+    const R = 0.34;
+    const nJoint = eels.reduce((s, e) => s + e.len * 2 - 1, 0);
+    const nSeg = eels.reduce((s, e) => s + (e.len - 1) * 2, 0);
+    const mat = new T.MeshStandardMaterial({ roughness: 0.4, metalness: 0.05 });
+    const jointMesh = new T.InstancedMesh(new T.SphereGeometry(R, 18, 12), mat, nJoint);
+    const segMesh = new T.InstancedMesh(new T.CylinderGeometry(R, R, 1, 18, 1, true), mat, nSeg);
+    const headMesh = new T.InstancedMesh(new T.SphereGeometry(0.44, 20, 14), mat, eels.length);
+    const eyeMesh = new T.InstancedMesh(new T.SphereGeometry(0.13, 10, 8), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }), eels.length * 2);
+    const pupilMesh = new T.InstancedMesh(new T.SphereGeometry(0.07, 8, 6), new T.MeshBasicMaterial({ color: 0x021022 }), eels.length * 2);
+    const meshes = [jointMesh, segMesh, headMesh, eyeMesh, pupilMesh];
+    for (const m of meshes) { m.instanceMatrix.setUsage(T.DynamicDrawUsage); block.add(m); }
+    const jointOwner = new Int32Array(nJoint);
+    const segOwner = new Int32Array(nSeg);
+    let jo = 0, so = 0;
+    eels.forEach((e) => {
+      e.jBase = jo; e.sBase = so;
+      for (let j = 0; j < e.len * 2 - 1; j++) jointOwner[jo + j] = e.i;
+      for (let j = 0; j < (e.len - 1) * 2; j++) segOwner[so + j] = e.i;
+      jo += e.len * 2 - 1; so += (e.len - 1) * 2;
+      e.color = cols[e.i % cols.length];
+    });
+
+    const centre = (n - 1) / 2;
+    const at = (e, s) => { // a point s steps along an eel's track
+      const a = Math.max(0, Math.min(e.track.length - 1, Math.floor(s)));
+      const b = Math.min(e.track.length - 1, a + 1);
+      const f = s - a;
+      const p = e.track[a], q = e.track[b];
+      return new T.Vector3(p[0] + (q[0] - p[0]) * f - centre, p[1] + (q[1] - p[1]) * f - centre, p[2] + (q[2] - p[2]) * f - centre);
+    };
+    const m4 = new T.Matrix4();
+    const zero = new T.Matrix4().makeScale(0, 0, 0);
+    const Y = new T.Vector3(0, 1, 0);
+    const quat = new T.Quaternion();
+    const scl = new T.Vector3();
+    const tmpC = new T.Color();
+    const white = new T.Color(0xffffff);
+    const tube = (a, b) => { // a matrix for the cylinder from a to b
+      const d = b.clone().sub(a);
+      const len = d.length();
+      if (len < 1e-4) return zero;
+      quat.setFromUnitVectors(Y, d.divideScalar(len));
+      return m4.compose(a.clone().add(b).multiplyScalar(0.5), quat, scl.set(1, len, 1));
+    };
+    function place(e) {
+      const hide = e.gone;
+      // Between each pair of neighbouring body points, through the track's
+      // corner between them (so a moving eel keeps square corners).
+      for (let j = 0; j < e.len; j++) {
+        const A = at(e, e.t + j);
+        jointMesh.setMatrixAt(e.jBase + j * 2, hide ? zero : m4.makeTranslation(A.x, A.y, A.z));
+        if (j === e.len - 1) break;
+        const mid = Math.floor(e.t + j) + 1;
+        const M = at(e, mid), B = at(e, e.t + j + 1);
+        jointMesh.setMatrixAt(e.jBase + j * 2 + 1, hide ? zero : m4.makeTranslation(M.x, M.y, M.z));
+        segMesh.setMatrixAt(e.sBase + j * 2, hide ? zero : tube(A, M));
+        segMesh.setMatrixAt(e.sBase + j * 2 + 1, hide ? zero : tube(M, B));
+      }
+      const H = at(e, e.t + e.len - 1);
+      const [hx, hy, hz] = [H.x, H.y, H.z];
+      headMesh.setMatrixAt(e.i, hide ? zero : m4.makeTranslation(hx, hy, hz));
+      // Eyes: forward of the head's middle, to each side.
+      const f = DIRS[e.dir];
+      const side = Math.abs(f[1]) > 0.5 ? [1, 0, 0] : [0, 1, 0];
+      const up = [f[1] * side[2] - f[2] * side[1], f[2] * side[0] - f[0] * side[2], f[0] * side[1] - f[1] * side[0]];
+      [-1, 1].forEach((sgn, k) => {
+        const ex = hx + f[0] * 0.3 + up[0] * 0.22 * sgn + side[0] * 0.18;
+        const ey = hy + f[1] * 0.3 + up[1] * 0.22 * sgn + side[1] * 0.18;
+        const ez = hz + f[2] * 0.3 + up[2] * 0.22 * sgn + side[2] * 0.18;
+        eyeMesh.setMatrixAt(e.i * 2 + k, hide ? zero : m4.makeTranslation(ex, ey, ez));
+        pupilMesh.setMatrixAt(e.i * 2 + k, hide ? zero : m4.makeTranslation(ex + f[0] * 0.09, ey + f[1] * 0.09, ez + f[2] * 0.09));
+      });
+      tmpC.copy(e.color);
+      if (e.flash > 0) tmpC.lerp(white, Math.min(1, e.flash) * 0.75);
+      for (let j = 0; j < e.len * 2 - 1; j++) jointMesh.setColorAt(e.jBase + j, tmpC);
+      for (let j = 0; j < (e.len - 1) * 2; j++) segMesh.setColorAt(e.sBase + j, tmpC);
+      headMesh.setColorAt(e.i, tmpC);
+    }
+    const refresh = () => { for (const m of meshes) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } };
+    eels.forEach(place);
+    refresh();
+
+    // A slight turn to start, so three faces show.
+    block.quaternion.setFromEuler(new T.Euler(0.5, -0.7, 0));
+    let dist = n * 2.35;
+    const size = () => {
+      const r = ui.stage.getBoundingClientRect();
+      renderer.setSize(r.width, r.height, false);
+      camera.aspect = r.width / Math.max(1, r.height);
+      camera.position.set(0, 0, dist / Math.min(1, camera.aspect));
+      camera.updateProjectionMatrix();
+    };
+    size();
+    if (three.onResize) root.removeEventListener('resize', three.onResize);
+    three.onResize = size;
+    root.addEventListener('resize', size);
+
+    // ---------- Turning and tapping ----------
+    const pointers = new Map();
+    let moved = 0, pinch = 0, shake = 0;
+    const canvas = ui.canvas;
+    const turn = (dx, dy) => {
+      const q = new T.Quaternion();
+      const axis = new T.Vector3(dy, dx, 0);
+      const len = axis.length();
+      if (!len) return;
+      q.setFromAxisAngle(axis.normalize(), len * 0.008);
+      block.quaternion.premultiply(q);
+    };
+    canvas.onpointerdown = (ev) => {
+      canvas.setPointerCapture(ev.pointerId);
+      pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (pointers.size === 1) moved = 0;
+      if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); moved = 99; }
+    };
+    canvas.onpointermove = (ev) => {
+      const p = pointers.get(ev.pointerId);
+      if (!p) return;
+      const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
+      p.x = ev.clientX; p.y = ev.clientY;
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch) { dist = Math.max(n * 1.6, Math.min(n * 6, dist * (pinch / d))); size(); }
+        pinch = d;
+        return;
+      }
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (moved > 6) turn(dx, dy);
+    };
+    canvas.onpointerup = canvas.onpointercancel = (ev) => {
+      const wasTap = pointers.size === 1 && moved <= 6 && ev.type === 'pointerup';
+      pointers.delete(ev.pointerId);
+      if (pointers.size < 2) pinch = 0;
+      if (wasTap) tap(ev);
+    };
+    canvas.onwheel = (ev) => { ev.preventDefault(); dist = Math.max(n * 1.6, Math.min(n * 6, dist * (ev.deltaY > 0 ? 1.08 : 0.93))); size(); };
+
+    const ray = new T.Raycaster();
+    function tap(ev) {
+      if (!game) return;
+      const r = canvas.getBoundingClientRect();
+      ray.setFromCamera(new T.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), camera);
+      const hit = ray.intersectObjects([headMesh, jointMesh, segMesh, eyeMesh], false)[0];
+      if (!hit) return;
+      const i = hit.object === jointMesh ? jointOwner[hit.instanceId] : hit.object === segMesh ? segOwner[hit.instanceId]
+        : hit.object === eyeMesh ? Math.floor(hit.instanceId / 2) : hit.instanceId;
+      const e = eels[i];
+      if (!e || e.gone || e.leaving) return;
+      const blocker = blockerOf(e);
+      if (blocker === null) {
+        e.leaving = true;
+        e.cells.forEach(([x, y, z]) => game.occ.delete(key(x, y, z)));
+        ui.tip.textContent = '';
+      } else {
+        eels[blocker].flash = 1.4;
+        e.flash = 0.6;
+        shake = 1;
+        if (navigator.vibrate) navigator.vibrate(30);
+      }
+    }
+    function blockerOf(e) {
+      let [x, y, z] = e.cells[0];
+      const [dx, dy, dz] = DIRS[e.dir];
+      for (x += dx, y += dy, z += dz; x >= 0 && y >= 0 && z >= 0 && x < n && y < n && z < n; x += dx, y += dy, z += dz) {
+        const o = game.occ.get(key(x, y, z));
+        if (o !== undefined) return o;
+      }
+      return null;
+    }
+    game.blockerOf = blockerOf;
+
+    // ---------- Each frame ----------
+    let last = performance.now();
+    renderer.setAnimationLoop((now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      let changed = false;
+      for (const e of eels) {
+        if (e.leaving && !e.gone) {
+          e.t += dt * 14;
+          if (e.t >= e.track.length - e.len) { e.gone = true; e.leaving = false; game.left--; updateLeft(); if (!game.left) win(); }
+          place(e); changed = true;
+        } else if (e.flash > 0) {
+          e.flash = Math.max(0, e.flash - dt * 2.5);
+          place(e); changed = true;
+        }
+      }
+      if (changed) refresh();
+      if (shake > 0) { shake = Math.max(0, shake - dt * 4); block.position.x = Math.sin(now / 25) * 0.12 * shake; } else block.position.x = 0;
+      renderer.render(scene, camera);
+    });
+    three.scene = scene;
+  }
+
+  function updateLeft() {
+    if (!game) return;
+    ui.left.textContent = `${game.left} ${game.left === 1 ? 'eel' : 'eels'} left`;
+  }
+
+  function hint() {
+    if (!game) return;
+    // Light up an eel that can leave now (its colour flashes for a moment).
+    const free = game.eels.filter((e) => !e.gone && !e.leaving && game.blockerOf(e) === null);
+    if (!free.length) return;
+    free[0].flash = 2.5;
+    ui.tip.textContent = 'That flashing eel can leave: turn the block to find its head.';
+  }
+
+  function win() {
+    markDone(game.index);
+    const last = game.index + 1 >= levels().length;
+    ui.winText.textContent = last ? 'That was the last 3D level, for now.' : `Next: ${levels()[game.index + 1].size}×${levels()[game.index + 1].size}×${levels()[game.index + 1].size}.`;
+    ui.next.textContent = last ? 'Back to the menu' : 'Next level';
+    setTimeout(() => { if (ui) ui.win.hidden = false; }, 350);
+  }
+
+  root.EelCube = { renderMenu, play };
+})(window);

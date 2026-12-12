@@ -1496,3 +1496,29 @@ svg.aq-snail .foot, svg.aq-snail .feelers { transition: opacity 0.3s; }
 @keyframes rush-glow { to { box-shadow: 0 0 34px rgba(255, 196, 61, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.7); } }
 @keyframes rush-shine { 0%, 55% { left: -60%; } 100% { left: 130%; } }
 @media (prefers-reduced-motion: reduce) { .btn.rush-btn, .btn.rush-btn::after { animation: none; } }
+
+/* ---------- 3D levels (proof of concept, cube.js) ---------- */
+.cube-screen {
+  position: fixed; inset: 0; z-index: 40; display: none; flex-direction: column;
+  background: radial-gradient(ellipse at 50% 35%, #0b2a4a 0%, var(--abyss, #031127) 75%);
+  padding: max(10px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  color: var(--text, #e8f1ff);
+}
+.cube-screen.active { display: flex; }
+.cube-hud { display: flex; align-items: center; gap: 10px; }
+.cube-title { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.cube-title strong { font-family: var(--font-display); font-size: 1.2rem; }
+.cube-left { font-size: 0.85rem; color: var(--muted, #8fb0bf); font-weight: 700; }
+.cube-spacer { width: 44px; }
+.cube-stage { position: relative; flex: 1; min-height: 0; touch-action: none; }
+.cube-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.cube-canvas:active { cursor: grabbing; }
+.cube-tip { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; font-size: 0.85rem; color: var(--muted, #8fb0bf); pointer-events: none; padding: 0 12px; }
+.cube-bar { display: flex; gap: 10px; justify-content: center; padding-top: 8px; }
+.cube-bar .btn { min-width: 110px; }
+.cube-win { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(1, 6, 16, 0.6); }
+.cube-win[hidden] { display: none; }
+.cube-win-card { background: var(--surface, #0c2436); border-radius: 18px; padding: 22px; width: min(320px, 90vw); text-align: center; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+.cube-win-card h2 { margin: 0 0 6px; font-family: var(--font-display); }
+.cube-win-card p { margin: 0 0 16px; color: var(--muted, #8fb0bf); }
+.cube-win-buttons { display: flex; flex-direction: column; gap: 8px; }

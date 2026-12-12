@@ -2545,23 +2545,35 @@
   const MODE_ICONS = {
     reef: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="9" width="5.5" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
     honeycomb: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2 13.9 4.6v6.8L8 14.8 2.1 11.4V4.6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 5.3 10.4 6.7v2.7L8 10.8 5.6 9.4V6.7Z" fill="currentColor"/></svg>',
+    cube: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.3 14 4.6v6.8L8 14.7 2 11.4V4.6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M2.3 4.8 8 8l5.7-3.2M8 8v6.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
   };
+  // 3D (proof of concept, cube.js): its own menu of levels and its own screen.
+  let cubeMode = false;
+  const shownMode = () => (cubeMode ? 'cube' : boardMode());
   function renderModeSwitch() {
     const box = $('modeSwitch');
     if (!box) return;
     box.hidden = !honeycombOn();
     if (box.hidden) return;
     box.innerHTML = '';
-    for (const [mode, label] of [['reef', 'Reef'], ['honeycomb', 'Honeycomb']]) {
+    const modes = [['reef', 'Reef'], ['honeycomb', 'Honeycomb']];
+    if (window.EelCube) modes.push(['cube', '3D']);
+    for (const [mode, label] of modes) {
       const b = document.createElement('button');
       b.className = 'mode-tab';
       b.dataset.mode = mode;
       b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(boardMode() === mode));
+      b.setAttribute('aria-selected', String(shownMode() === mode));
       b.innerHTML = `${MODE_ICONS[mode]}<span>${label}</span>`;
-      b.title = mode === 'reef' ? 'Square boards: eels go 4 ways' : 'Hexagon boards: eels go 6 ways';
+      b.title = mode === 'reef' ? 'Square boards: eels go 4 ways' : mode === 'cube' ? '3D blocks: turn the block to find a way out' : 'Hexagon boards: eels go 6 ways';
       b.addEventListener('click', () => {
-        if (boardMode() === mode) return;
+        if (shownMode() === mode) return;
+        if (mode === 'cube' || boardMode() === mode) {
+          cubeMode = mode === 'cube';
+          renderMenu();
+          return;
+        }
+        cubeMode = false;
         // Back to the difficulty last used on that board, else its first.
         progress.modeTier = { ...(progress.modeTier || {}), [boardMode()]: tier };
         const back = (progress.modeTier || {})[mode];
@@ -2583,6 +2595,15 @@
     // (In case a difficulty is missing a group.)
     menuGroup = Math.max(0, Math.min(menuGroup, groupsNow().length - 1));
     renderModeSwitch();
+    // 3D: just its levels, in the level grid.
+    const cubeShown = cubeMode && !!window.EelCube && !$('modeSwitch').hidden;
+    $('tierTabs').style.display = cubeShown ? 'none' : '';
+    $('groupTabs').style.display = cubeShown ? 'none' : '';
+    if (cubeShown) {
+      $('groupNote').hidden = true;
+      window.EelCube.renderMenu($('levelGrid'));
+      return;
+    }
     const tierTabs = $('tierTabs');
     tierTabs.innerHTML = '';
     modeTiers().forEach((ti) => {
@@ -2723,7 +2744,7 @@
     tier = DAILY;
     startLevel(0, 0, { fresh });
   }
-  window.ArrowGame = Object.assign(window.ArrowGame || {}, { playDaily });
+  window.ArrowGame = Object.assign(window.ArrowGame || {}, { playDaily, refreshMenu: () => renderMenu() });
   // Testers: the "Unlock all levels" switch shows, and redraws the menu when flipped.
   if ($('unlockAllSetting')) $('unlockAllSetting').hidden = !testerLink();
   if (window.ArrowSettings) window.ArrowSettings.onChange((name) => { if (name === 'unlockAll' && screens.menu.classList.contains('active')) renderMenu(); });
