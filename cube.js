@@ -19,7 +19,8 @@
   const tiers = () => data().tiers;
   const done = () => { try { return JSON.parse(localStorage.getItem(DONE_KEY)) || {}; } catch (e) { return {}; } };
   const markDone = (t, i) => { try { const d = done(); d[`${t}-${i}`] = true; localStorage.setItem(DONE_KEY, JSON.stringify(d)); } catch (e) { /* ignore */ } };
-  const isOpen = (t, i) => i === 0 || !!done()[`${t}-${i - 1}`];
+  // Proof of concept: every level is open.
+  const isOpen = () => true;
   let menuTier = 0;
 
   /** A level from its compact form (see tools/cube-gen.js): eels as { cells: [[x,y,z]...] head first, dir, color }. */

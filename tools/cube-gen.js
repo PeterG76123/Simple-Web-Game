@@ -18,7 +18,7 @@
  * colors: "0123..." } where head is the head cell's index (x + y*n + z*n*n)
  * in base 36, and moves go from the head back to the tail, one letter per
  * step: R/L (+x/-x), U/D (+y/-y), F/B (+z/-z). The head points away from its
- * neck. A baby eel (one cell) has no moves, just ">" and the way it points.
+ * neck. Every eel is at least 3 cells long.
  * colors: one palette index per eel.
  */
 'use strict';
@@ -68,6 +68,7 @@ function generate(n, rand, minLen, maxLen) {
   const lo = [new Int16Array(n * n).fill(0), new Int16Array(n * n).fill(0), new Int16Array(n * n).fill(0)];
   const hi = [new Int16Array(n * n).fill(n - 1), new Int16Array(n * n).fill(n - 1), new Int16Array(n * n).fill(n - 1)];
   const eels = [];
+  const banned = new Set(); // heads (cell*8+dir) whose eel couldn't reach 3 cells; cleared when an eel is placed
   for (;;) {
     // Candidate heads: per row and direction, the outermost free cell, if the cell behind it (its neck) is free.
     const cand = [];
@@ -85,7 +86,10 @@ function generate(n, rand, minLen, maxLen) {
         if (l + 1 < n && owner[s0 + (l + 1) * st] < 0) { const w = Math.pow(1 + l, 1.6); cand.push([s0 + l * st, s0 + (l + 1) * st, a * 2 + 1, w]); wsum += w; }
       }
     }
-    if (!cand.length) break;
+    const okCand = cand.filter((c) => !banned.has(c[0] * 8 + c[2]));
+    if (!okCand.length) break;
+    cand.length = 0; wsum = 0;
+    for (const c of okCand) { cand.push(c); wsum += c[3]; }
     // Prefer heads deep in the block (their way out crosses more eels): jams.
     let x = rand() * wsum, pick = cand[cand.length - 1];
     for (const c of cand) { x -= c[3]; if (x <= 0) { pick = c; break; } }
@@ -97,18 +101,54 @@ function generate(n, rand, minLen, maxLen) {
     while (cells.length < len) {
       const free = nb(cells[cells.length - 1]).filter((c) => owner[c] < 0);
       if (!free.length) break;
-      let next;
-      if (rand() < 0.7) { // fewest free neighbours first, so no cell is left stranded
-        let best = 9;
-        for (const c of free) { const g = freeDeg(c); if (g < best) { best = g; next = c; } }
-      } else next = free[Math.floor(rand() * free.length)];
+      let next, best = 9;
+      for (const c of free) { const g = freeDeg(c); if (g < best) { best = g; next = c; } }
+      // Fewest free neighbours first (always for a cell about to be cut off), so no cell is left stranded.
+      if (best > 1 && rand() >= 0.7) next = free[Math.floor(rand() * free.length)];
       cells.push(next);
       owner[next] = k;
     }
+    // Cells cut off by this eel (a pocket of one or two free cells): it takes
+    // them onto its tail if it can; otherwise it's laid another way.
+    let cutOff = false;
+    if (cells.length >= 3) {
+      for (let guard = 0; guard < 6 && !cutOff; guard++) {
+        let pocket = null;
+        for (const c of cells) {
+          for (const f of nb(c)) {
+            if (owner[f] >= 0) continue;
+            const seen = [f];
+            for (let q = 0; q < seen.length && seen.length < 3; q++) for (const g of nb(seen[q])) if (owner[g] < 0 && !seen.includes(g)) seen.push(g);
+            if (seen.length < 3) { pocket = seen; break; }
+          }
+          if (pocket) break;
+        }
+        if (!pocket) break;
+        const tail = cells[cells.length - 1];
+        const first = pocket.find((f) => nb(tail).includes(f));
+        if (first === undefined) { cutOff = true; break; }
+        cells.push(first); owner[first] = k;
+        const second = pocket.find((f) => f !== first);
+        if (second !== undefined) { cells.push(second); owner[second] = k; }
+      }
+    }
+    if (cells.length < 3 || cutOff) { // too short, or it strands cells: undo, and don't try this head again for now
+      for (const c of cells) owner[c] = -1;
+      banned.add(h * 8 + d);
+      lo.forEach((arr, a) => arr.fill(0)); hi.forEach((arr) => arr.fill(n - 1)); // re-find the row ends
+      continue;
+    }
+    banned.clear();
     eels.push({ cells, dir: d });
   }
-  // Left-over cells: onto a neighbouring eel's tail, or two at a time as a last eel.
+  // Left-over cells: onto a neighbouring eel's tail, or (three or more together)
+  // as one more eel, laid last. Every eel is at least 3 cells long.
   const tailOf = (k) => eels[k].cells[eels[k].cells.length - 1];
+  const wayLaid = (hd, d) => {
+    const a = d >> 1;
+    for (let p = coord(hd, a) + DIRS[d][a], q = hd + step[d]; p >= 0 && p < n; p += DIRS[d][a], q += step[d]) if (owner[q] < 0) return false;
+    return true;
+  };
   for (let pass = 0; pass < 200; pass++) {
     let left = 0, moved = false;
     for (let c = 0; c < N3; c++) {
@@ -116,33 +156,24 @@ function generate(n, rand, minLen, maxLen) {
       left++;
       const host = nb(c).map((e) => owner[e]).find((k) => k >= 0 && nb(tailOf(k)).includes(c));
       if (host !== undefined) { eels[host].cells.push(c); owner[c] = host; moved = true; continue; }
-      // Pair with a free neighbour as a new eel, laid last: its way out must run over laid cells only.
-      for (const c2 of nb(c)) {
-        if (owner[c2] >= 0) continue;
-        for (const [hd, nk] of [[c, c2], [c2, c]]) {
-          const d = step.indexOf(hd - nk);
-          if (d < 0) continue;
-          const a = d >> 1;
-          let ok = true;
-          for (let p = coord(hd, a) + DIRS[d][a], q = hd + step[d]; p >= 0 && p < n; p += DIRS[d][a], q += step[d]) if (owner[q] < 0) { ok = false; break; }
-          if (!ok) continue;
-          const k = eels.length;
-          eels.push({ cells: [hd, nk], dir: d });
-          owner[hd] = k; owner[nk] = k; moved = true;
-          break;
+      // A new eel: head here or at a free neighbour, body on through free cells (3+).
+      for (const nk of nb(c)) {
+        if (owner[nk] >= 0) continue;
+        const d = step.indexOf(c - nk);
+        if (d < 0 || !wayLaid(c, d)) continue;
+        const cells = [c, nk];
+        const used = new Set(cells);
+        for (;;) {
+          const nx = nb(cells[cells.length - 1]).find((e) => owner[e] < 0 && !used.has(e));
+          if (nx === undefined) break;
+          cells.push(nx); used.add(nx);
         }
-        if (owner[c] >= 0) break;
-      }
-      if (owner[c] >= 0) continue;
-      // Last resort: a baby eel, one cell (just a head), facing a laid way out.
-      for (let d = 0; d < 6 && owner[c] < 0; d++) {
-        const a = d >> 1;
-        let ok = true;
-        for (let p = coord(c, a) + DIRS[d][a], q = c + step[d]; p >= 0 && p < n; p += DIRS[d][a], q += step[d]) if (owner[q] < 0) { ok = false; break; }
-        if (!ok) continue;
+        if (cells.length < 3) continue;
         const k = eels.length;
-        eels.push({ cells: [c], dir: d });
-        owner[c] = k; moved = true;
+        eels.push({ cells, dir: d });
+        for (const e of cells) owner[e] = k;
+        moved = true;
+        break;
       }
     }
     if (!left) break;
@@ -186,7 +217,6 @@ function encode(n, eels) {
   const step = [1, -1, n, -n, n * n, -n * n];
   return eels.map((e) => {
     let s = `${e.cells[0].toString(36)}:`;
-    if (e.cells.length === 1) return `${s}>${LETTERS[e.dir]}`; // a baby eel: just its way
     for (let j = 1; j < e.cells.length; j++) s += LETTERS[step.indexOf(e.cells[j] - e.cells[j - 1])];
     return s;
   }).join(',');
@@ -202,7 +232,7 @@ TIERS.forEach(([name, from, to], ti) => {
     const maxLen = Math.min(14, n + 3);
     let got = null;
     for (let t = 1; !got; t++) {
-      if (t > 300) throw new Error(`no ${n}x${n}x${n} level`);
+      if (t > 3000) throw new Error(`no ${n}x${n}x${n} level`);
       got = generate(n, rng(ti * 100000 + i * 1000 + t), 3, maxLen);
     }
     const [themeName, palette] = THEMES[themeIdx++ % THEMES.length];
@@ -212,8 +242,8 @@ TIERS.forEach(([name, from, to], ti) => {
   }
   out.tiers.push({ name, levels });
   const sizes = levels.map((l) => l.size);
-  const babies = levels.reduce((s, l) => s + (l.eels.match(/:>/g) || []).length, 0);
-  console.log(`${name}: 25 levels, ${Math.min(...sizes)}-${Math.max(...sizes)} wide, ${levels.reduce((s, l) => s + l.eels.split(',').length, 0)} eels in all (${babies} one-cell)`);
+  const shortest = Math.min(...levels.map((l) => Math.min(...l.eels.split(',').map((e) => e.split(':')[1].length + 1))));
+  console.log(`${name}: 25 levels, ${Math.min(...sizes)}-${Math.max(...sizes)} wide, ${levels.reduce((s, l) => s + l.eels.split(',').length, 0)} eels in all (shortest ${shortest} cells)`);
 });
 
 const file = path.join(__dirname, '..', 'cube-levels.js');
