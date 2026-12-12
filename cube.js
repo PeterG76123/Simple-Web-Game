@@ -19,6 +19,17 @@
   const tiers = () => data().tiers;
   const done = () => { try { return JSON.parse(localStorage.getItem(DONE_KEY)) || {}; } catch (e) { return {}; } };
   const markDone = (t, i) => { try { const d = done(); d[`${t}-${i}`] = true; localStorage.setItem(DONE_KEY, JSON.stringify(d)); } catch (e) { /* ignore */ } };
+  // Levels in progress: which eels have left, and how the block was turned.
+  const RUN_KEY = 'eel-cube-runs-v1';
+  const sigOf = (L) => { let h = 0; for (let k = 0; k < L.eels.length; k += 7) h = (h * 31 + L.eels.charCodeAt(k)) | 0; return `${L.size}:${L.eels.length}:${h}`; };
+  const runs = () => { try { return JSON.parse(localStorage.getItem(RUN_KEY)) || {}; } catch (e) { return {}; } };
+  const saveRuns = (r) => { try { localStorage.setItem(RUN_KEY, JSON.stringify(r)); } catch (e) { /* ignore */ } };
+  function savedRun(t, i) {
+    const r = runs()[`${t}-${i}`];
+    const L = tiers()[t] && tiers()[t].levels[i];
+    return r && L && r.sig === sigOf(L) ? r : null;
+  }
+  function forgetRun(t, i) { const r = runs(); if (r[`${t}-${i}`]) { delete r[`${t}-${i}`]; saveRuns(r); } }
   // Proof of concept: every level is open.
   const isOpen = () => true;
   let menuTier = 0;
@@ -71,7 +82,11 @@
       const fin = !!d[`${menuTier}-${i}`];
       b.className = `level-btn${fin ? ' done' : ''}`;
       b.disabled = !open;
-      b.innerHTML = `<span>${i + 1}</span><span class="sub">${open || fin ? `${L.size}³` : 'Locked'}</span>`;
+      const run = savedRun(menuTier, i);
+      const total = L.eels.split(',').length;
+      const pct = run ? Math.round((100 * run.gone.length) / total) : 0;
+      if (run) { b.classList.add('partial'); b.style.setProperty('--progress', pct); }
+      b.innerHTML = `<span>${i + 1}</span><span class="sub">${run ? `${pct}%` : open || fin ? `${L.size}³` : 'Locked'}</span>`;
       b.setAttribute('aria-label', `3D ${t.name} level ${i + 1}, ${L.size} by ${L.size} by ${L.size}${fin ? ', done' : open ? '' : ', locked'}`);
       const ti = menuTier;
       b.addEventListener('click', () => play(ti, i));
@@ -122,8 +137,11 @@
     ui = { el, canvas: q('.cube-canvas'), stage: q('.cube-stage'), title: q('.cube-title strong'), left: q('.cube-left'),
       tip: q('.cube-tip'), win: q('.cube-win'), winText: q('.cube-win-text'), next: q('.cube-next') };
     q('.cube-back').addEventListener('click', close);
+    // Leaving the page or the app mid-level keeps its progress too.
+    root.addEventListener('pagehide', () => { if (game && game.save) game.save(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && game && game.save) game.save(); });
     q('.cube-menu').addEventListener('click', close);
-    q('.cube-reset').addEventListener('click', () => game && start(game.tier, game.index));
+    q('.cube-reset').addEventListener('click', () => { if (game) { forgetRun(game.tier, game.index); start(game.tier, game.index); } });
     q('.cube-hint').addEventListener('click', hint);
     ui.next.addEventListener('click', () => { if (game && game.index + 1 < tiers()[game.tier].levels.length) start(game.tier, game.index + 1); else close(); });
   }
@@ -142,6 +160,7 @@
   }
 
   function close() {
+    if (game && game.save) game.save();
     if (three) { three.renderer.setAnimationLoop(null); }
     if (ui) ui.el.classList.remove('active');
     game = null;
@@ -176,6 +195,17 @@
     const occ = new Map();
     eels.forEach((e) => e.cells.forEach(([x, y, z]) => occ.set(key(x, y, z), e.i)));
     game = { tier, index, n, eels, occ, left: eels.length };
+    // Carry on where this level was left.
+    const prev = savedRun(tier, index);
+    if (prev) {
+      for (const i of prev.gone) {
+        const e = eels[i];
+        if (!e || e.gone) continue;
+        e.gone = true;
+        e.cells.forEach(([x, y, z]) => occ.delete(key(x, y, z)));
+        game.left--;
+      }
+    }
     updateLeft();
 
     // ---------- Scene ----------
@@ -284,6 +314,15 @@
 
     // A slight turn to start, so three faces show.
     block.quaternion.setFromEuler(new T.Euler(0.5, -0.7, 0));
+    if (prev && prev.q) block.quaternion.fromArray(prev.q);
+    const sig = sigOf(L);
+    game.save = () => {
+      const gone = eels.filter((e) => e.gone || e.leaving).map((e) => e.i);
+      const r = runs();
+      if (!gone.length || gone.length === eels.length) delete r[`${tier}-${index}`];
+      else r[`${tier}-${index}`] = { sig, gone, q: block.quaternion.toArray().map((v) => Math.round(v * 1e4) / 1e4) };
+      saveRuns(r);
+    };
     let dist = n * 2.35;
     let dirty = true;
     game.redraw = () => { dirty = true; };
@@ -417,7 +456,7 @@
       for (const e of [...active]) {
         if (e.leaving && !e.gone) {
           e.t += dt * 14;
-          if (e.t >= e.track.length - e.len) { e.gone = true; e.leaving = false; game.left--; updateLeft(); if (!game.left) win(); }
+          if (e.t >= e.track.length - e.len) { e.gone = true; e.leaving = false; game.left--; updateLeft(); if (!game.left) win(); else game.save(); }
           place(e); changed = true;
         } else if (e.bump) {
           const b = e.bump;
@@ -467,6 +506,7 @@
 
   function win() {
     markDone(game.tier, game.index);
+    forgetRun(game.tier, game.index);
     const list = tiers()[game.tier].levels;
     const last = game.index + 1 >= list.length;
     const nx = last ? 0 : list[game.index + 1].size;
