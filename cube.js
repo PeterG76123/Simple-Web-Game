@@ -128,15 +128,28 @@
         <button class="btn ghost cube-reset">Reset</button>
         <button class="btn cube-hint">Hint</button>
       </footer>
+      <div class="cube-lost" hidden><div class="cube-win-card"><h2>The 3D view stopped</h2><p>Your phone's graphics ran out of room. Your progress is saved.</p>
+        <div class="cube-win-buttons"><button class="btn cube-reload">Start it again</button></div></div></div>
       <div class="cube-win" hidden>
         <div class="cube-win-card"><h2>Block cleared!</h2><p class="cube-win-text"></p>
           <div class="cube-win-buttons"><button class="btn cube-next">Next level</button><button class="btn ghost cube-menu">Menu</button></div></div>
       </div>`;
     (document.getElementById('app') || document.body).appendChild(el);
     const q = (s) => el.querySelector(s);
-    ui = { el, canvas: q('.cube-canvas'), stage: q('.cube-stage'), title: q('.cube-title strong'), left: q('.cube-left'),
+    ui = { el, lost: q('.cube-lost'), canvas: q('.cube-canvas'), stage: q('.cube-stage'), title: q('.cube-title strong'), left: q('.cube-left'),
       tip: q('.cube-tip'), win: q('.cube-win'), winText: q('.cube-win-text'), next: q('.cube-next') };
     q('.cube-back').addEventListener('click', close);
+    // A fresh drawing surface after the phone's graphics gave out.
+    q('.cube-reload').addEventListener('click', () => {
+      const fresh = document.createElement('canvas');
+      fresh.className = 'cube-canvas';
+      ui.canvas.replaceWith(fresh);
+      ui.canvas = fresh;
+      try { three && three.renderer.dispose(); } catch (e) { /* ignore */ }
+      three = null;
+      ui.lost.hidden = true;
+      if (game) start(game.tier, game.index);
+    });
     // Leaving the page or the app mid-level keeps its progress too.
     root.addEventListener('pagehide', () => { if (game && game.save) game.save(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && game && game.save) game.save(); });
@@ -209,10 +222,16 @@
     updateLeft();
 
     // ---------- Scene ----------
+    if (three && three.meshes) { // free the last level's 3D data first
+      for (const m of three.meshes) { m.geometry.dispose(); m.material.dispose(); m.dispose(); }
+      three.meshes = null;
+    }
     if (!three) {
-      const renderer = new T.WebGLRenderer({ canvas: ui.canvas, antialias: true, alpha: true });
-      renderer.setPixelRatio(Math.min(2, root.devicePixelRatio || 1));
+      const renderer = new T.WebGLRenderer({ canvas: ui.canvas, antialias: n <= 15, alpha: true });
       three = { renderer };
+      // If the phone's graphics give out, start the 3D view again (progress is saved after every eel).
+      ui.canvas.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); if (game && game.save) game.save(); ui.lost.hidden = false; });
+      ui.canvas.addEventListener('webglcontextrestored', () => { ui.lost.hidden = true; if (game) start(game.tier, game.index); });
     }
     const { renderer } = three;
     renderer.setPixelRatio(Math.min(n > 15 ? 1.25 : 2, root.devicePixelRatio || 1));
@@ -238,7 +257,7 @@
     const q = (k) => Math.max(6, Math.round(k * quality));
     const jointMesh = new T.InstancedMesh(new T.SphereGeometry(R, q(18), q(12)), mat, Math.max(1, nJoint));
     const segMesh = new T.InstancedMesh(new T.CylinderGeometry(R, R, 1, q(18), 1, true), mat, Math.max(1, nSeg));
-    const headMesh = new T.InstancedMesh(new T.SphereGeometry(0.44, 20, 14), mat, eels.length); // heads stay smooth: they're what you look for
+    const headMesh = new T.InstancedMesh(new T.SphereGeometry(0.44, n > 16 ? 12 : 20, n > 16 ? 9 : 14), mat, eels.length);
     const eyeMesh = new T.InstancedMesh(new T.SphereGeometry(0.13, 10, 8), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }), eels.length * 2);
     const pupilMesh = new T.InstancedMesh(new T.SphereGeometry(0.07, 8, 6), new T.MeshBasicMaterial({ color: 0x021022 }), eels.length * 2);
     const meshes = [jointMesh, segMesh, headMesh, eyeMesh, pupilMesh];
@@ -277,7 +296,12 @@
       return m4.compose(a.clone().add(b).multiplyScalar(0.5), quat, scl.set(1, len, 1));
     };
     function place(e) {
-      const hide = e.gone;
+      const hide = e.gone || e.buried;
+      mark(jointMesh, e.jBase, e.jBase + e.len * 2 - 1);
+      mark(segMesh, e.sBase, e.sBase + (e.len - 1) * 2);
+      mark(headMesh, e.i, e.i + 1);
+      mark(eyeMesh, e.i * 2, e.i * 2 + 2);
+      mark(pupilMesh, e.i * 2, e.i * 2 + 2);
       // Between each pair of neighbouring body points, through the track's
       // corner between them (so a moving eel keeps square corners).
       for (let j = 0; j < e.len; j++) {
@@ -310,9 +334,38 @@
       for (let j = 0; j < (e.len - 1) * 2; j++) segMesh.setColorAt(e.sBase + j, tmpC);
       headMesh.setColorAt(e.i, tmpC);
     }
-    const refresh = () => { for (const m of meshes) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } };
+    // Only the changed part of each list goes to the graphics chip (whole lists
+    // every frame made big blocks crash phones).
+    const span = new Map(meshes.map((m) => [m, [Infinity, -1]]));
+    const mark = (m, from, to) => { const r = span.get(m); if (from < r[0]) r[0] = from; if (to > r[1]) r[1] = to; };
+    const refresh = () => {
+      for (const m of meshes) {
+        const r = span.get(m);
+        if (r[1] <= r[0]) continue;
+        for (const a of [m.instanceMatrix, m.instanceColor]) {
+          if (!a) continue;
+          a.updateRange.offset = r[0] * a.itemSize;
+          a.updateRange.count = (r[1] - r[0]) * a.itemSize;
+          a.needsUpdate = true;
+        }
+        r[0] = Infinity; r[1] = -1;
+      }
+    };
+    // Eels buried inside the block (no side of any cell open) aren't drawn until something next to them leaves.
+    const open = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= n || y >= n || z >= n || !occ.has(key(x, y, z));
+    const exposed = (e) => e.cells.some(([x, y, z]) => DIRS.some(([dx, dy, dz]) => open(x + dx, y + dy, z + dz)));
+    eels.forEach((e) => { e.buried = !e.gone && !exposed(e); });
     eels.forEach(place);
-    refresh();
+    for (const m of meshes) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    span.forEach((r) => { r[0] = Infinity; r[1] = -1; });
+    // When an eel leaves, the eels round it may come into view.
+    const uncover = (e) => {
+      for (const [x, y, z] of e.cells) for (const [dx, dy, dz] of DIRS) {
+        const o = occ.get(key(x + dx, y + dy, z + dz));
+        if (o === undefined || !eels[o].buried) continue;
+        if (exposed(eels[o])) { eels[o].buried = false; place(eels[o]); }
+      }
+    };
 
     // A slight turn to start, so three faces show.
     block.quaternion.setFromEuler(new T.Euler(0.5, -0.7, 0));
@@ -440,6 +493,7 @@
       if (!b) {
         e.leaving = true;
         e.cells.forEach(([x, y, z]) => game.occ.delete(key(x, y, z)));
+        uncover(e);
         ui.tip.textContent = '';
       } else {
         // It tries: slides on until its nose meets the eel in the way, then back.
@@ -501,6 +555,7 @@
       renderer.render(scene, camera);
     });
     three.scene = scene;
+    three.meshes = meshes;
   }
 
   function updateLeft() {

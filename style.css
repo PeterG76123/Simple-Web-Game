@@ -1516,8 +1516,8 @@ svg.aq-snail .foot, svg.aq-snail .feelers { transition: opacity 0.3s; }
 .cube-tip { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; font-size: 0.85rem; color: var(--muted, #8fb0bf); pointer-events: none; padding: 0 12px; }
 .cube-bar { display: flex; gap: 10px; justify-content: center; padding-top: 8px; }
 .cube-bar .btn { min-width: 110px; }
-.cube-win { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(1, 6, 16, 0.6); }
-.cube-win[hidden] { display: none; }
+.cube-win, .cube-lost { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(1, 6, 16, 0.6); }
+.cube-win[hidden], .cube-lost[hidden] { display: none; }
 .cube-win-card { background: var(--surface, #0c2436); border-radius: 18px; padding: 22px; width: min(320px, 90vw); text-align: center; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
 .cube-win-card h2 { margin: 0 0 6px; font-family: var(--font-display); }
 .cube-win-card p { margin: 0 0 16px; color: var(--muted, #8fb0bf); }
