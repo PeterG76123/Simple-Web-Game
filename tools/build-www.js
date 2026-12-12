@@ -16,6 +16,9 @@ const FILES = [
   'art.js', 'intro.js', 'sea-life.js', 'ads.js', 'store.js', 'shop.js', 'aquarium-items.js', 'aquarium.js', 'daily.js', 'review.js', 'game.js',
 ];
 const DIRS = ['fonts', 'music'];
+// 3D levels (proof of concept; only on the 3D branch).
+for (const f of ['cube-levels.js', 'cube.js']) if (fs.existsSync(path.join(root, f))) FILES.push(f);
+if (fs.existsSync(path.join(root, 'vendor'))) DIRS.push('vendor');
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
